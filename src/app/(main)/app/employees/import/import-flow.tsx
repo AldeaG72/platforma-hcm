@@ -78,6 +78,9 @@ export function ImportFlow() {
               <li>Contracte noi: <strong>{c.summary.contractsNew}</strong></li>
               <li>Contracte actualizate: <strong>{c.summary.contractsUpdated}</strong></li>
               <li>Persoane în întreținere: <strong>{c.summary.dependents}</strong></li>
+              <li>Modificări de contract: <strong>{c.summary.changes}</strong></li>
+              <li>Suspendări: <strong>{c.summary.suspensions}</strong></li>
+              <li>Încetări: <strong>{c.summary.terminations}</strong></li>
             </ul>
             {c.errors.length ? (
               <>

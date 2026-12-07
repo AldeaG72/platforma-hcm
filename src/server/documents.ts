@@ -39,7 +39,19 @@ export function sniffType(bytes: Uint8Array): string | null {
   return null;
 }
 
-export type UploadResult = { ok: true } | { ok: false; fieldErrors: Record<string, string[]> };
+export type UploadResult = { ok: true; documentId: string } | { ok: false; fieldErrors: Record<string, string[]> };
+
+/** Writes bytes to private storage under a new random key. */
+export async function writePrivateFile(bytes: Uint8Array): Promise<string> {
+  const key = randomUUID();
+  const target = filePath(key);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, bytes, { mode: 0o600 });
+  return key;
+}
+
+export const readPrivateFile = (key: string) => readFile(filePath(key));
+export const removePrivateFile = (key: string) => rm(filePath(key), { force: true });
 
 export async function uploadDocument(
   actor: AuditActor,
@@ -59,12 +71,10 @@ export async function uploadDocument(
   const type = sniffType(bytes);
   if (!type) return { ok: false, fieldErrors: { file: ["Sunt acceptate doar fișiere PDF, JPG, PNG sau DOCX."] } };
 
-  const key = randomUUID();
-  const target = filePath(key);
-  await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, bytes, { mode: 0o600 });
+  const key = await writePrivateFile(bytes);
+  let documentId = "";
   try {
-    await withContext({ companyId }, async (tx) => {
+    documentId = await withContext({ companyId }, async (tx) => {
       const [p] = await tx.select().from(person).where(eq(person.id, personId));
       const [cat] = await tx.select().from(documentCategory).where(eq(documentCategory.id, input.categoryId));
       if (!p || !cat) throw new Error("not found");
@@ -92,13 +102,14 @@ export async function uploadDocument(
         entityId: row.id,
         summary: `${fullName(p)} – ${cat.name}: ${fileName}`,
       });
+      return row.id;
     });
   } catch (err) {
-    await rm(target, { force: true });
+    await removePrivateFile(key);
     if ((err as Error).message === "not found") return { ok: false, fieldErrors: { categoryId: ["Categoria nu există."] } };
     throw err;
   }
-  return { ok: true };
+  return { ok: true, documentId };
 }
 
 export async function deleteDocument(actor: AuditActor, companyId: string, documentId: string) {

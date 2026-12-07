@@ -39,6 +39,12 @@ export const workSchedule = pgTable(
     name: text("name").notNull(),
     kind: scheduleKind("kind").notNull(),
     hoursPerDay: integer("hours_per_day").notNull().default(8),
+    /** Fixed schedules: interval and lunch break, used in contracts and addenda. */
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    breakMinutes: integer("break_minutes"),
+    /** e.g. "luni până vineri". */
+    workDays: text("work_days"),
     description: text("description"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: ts("created_at"),

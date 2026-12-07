@@ -5,6 +5,7 @@ import { formValues, fromZodError, type FormState } from "@/lib/form";
 import { auditActor, requireCompanyRole } from "@/lib/viewer";
 import { companyInput, DuplicateError, updateCompany } from "@/server/companies";
 import { addHolidayOverride, deleteHolidayOverride } from "@/server/holidays";
+import { activateTemplateVersion, saveDocumentSettings, uploadTemplate } from "@/server/hr-documents";
 import { createSchedule, setScheduleActive } from "@/server/personnel";
 import {
   createStructureItem,
@@ -81,4 +82,28 @@ export async function setScheduleActiveAction(id: string, isActive: boolean) {
   const viewer = await requireCompanyRole(["hr"]);
   await setScheduleActive(await auditActor(viewer), viewer.companyId, id, isActive);
   revalidatePath("/app/settings/schedules");
+}
+
+export async function saveDocumentSettingsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const viewer = await requireCompanyRole(["hr"]);
+  await saveDocumentSettings(await auditActor(viewer), viewer.companyId, Object.fromEntries(formData));
+  revalidatePath("/app/settings/documents");
+  return { ok: true, nonce: Date.now(), message: "Valorile au fost salvate." };
+}
+
+export type TemplateUploadState = { ok?: boolean; message?: string; warnings?: string[]; nonce?: number };
+
+export async function uploadTemplateAction(code: string, _prev: TemplateUploadState, formData: FormData): Promise<TemplateUploadState> {
+  const viewer = await requireCompanyRole(["hr"]);
+  const file = formData.get("file");
+  const result = await uploadTemplate(await auditActor(viewer), viewer.companyId, code, file instanceof File ? file : null, String(formData.get("note") ?? ""));
+  if (!result.ok) return { ok: false, message: result.error, nonce: Date.now() };
+  revalidatePath("/app/settings/templates");
+  return { ok: true, message: `Versiunea ${result.version} a fost încărcată și este folosită de acum.`, warnings: result.warnings, nonce: Date.now() };
+}
+
+export async function activateTemplateAction(code: string, version: number) {
+  const viewer = await requireCompanyRole(["hr"]);
+  await activateTemplateVersion(await auditActor(viewer), viewer.companyId, code, version);
+  revalidatePath("/app/settings/templates");
 }

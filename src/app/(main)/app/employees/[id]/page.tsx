@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatRo } from "@/lib/dates";
+import { addDays, formatRo } from "@/lib/dates";
+import { TERMINATION_CATEGORY_LABELS, terminationBasis } from "@/lib/employment-events";
 import {
   CONTRACT_FIELDS,
   CONTRACT_STATUS_LABELS,
@@ -27,11 +28,14 @@ import { PROBATION_UNIT_LABELS } from "@/lib/probation";
 import { cn } from "@/lib/utils";
 import { requireCompanyRole } from "@/lib/viewer";
 import { signedFileUrl } from "@/server/documents";
+import { eventsOfPerson } from "@/server/employment-events";
+import { addendaOf, listGenerated } from "@/server/hr-documents";
 import { getEmployee, getLookups, todayIso } from "@/server/personnel";
+import { GeneratedStatusBadge } from "../../documents/status";
 import { cancelChangeAction, deleteDocumentAction, removeDependentAction } from "../actions";
 import { ChangeContractForm, PersonForm } from "../forms";
 import { contractOptions } from "../options";
-import { DependentForm, UploadForm } from "./profile-forms";
+import { DependentForm, ResumeForm, UploadForm } from "./profile-forms";
 
 const TABS = [
   { key: "identity", label: "Identitate" },
@@ -70,6 +74,13 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : "identity";
   const contract = contracts.find((c) => c.id === sp.c) ?? contracts.find((c) => c.status !== "terminated") ?? contracts[0];
   const today = todayIso();
+  const [events, generated, addenda] = await Promise.all([
+    eventsOfPerson(viewer.companyId, contracts.map((c) => c.id), today),
+    listGenerated(viewer.companyId, { personId: id }),
+    contract ? addendaOf(viewer.companyId, contract.id) : Promise.resolve([]),
+  ]);
+  const terminationOf = (contractId: string) => events.terminations.find((t) => t.contractId === contractId);
+  const gen = (code: string, extra = "") => `${"/app/employees/" + id}/documents/new?code=${code}&c=${contract?.id}${extra}`;
 
   const names: Record<string, Map<string, string>> = {
     departmentId: new Map(lookups.departments.map((x) => [x.id, x.name])),
@@ -226,9 +237,17 @@ export default async function EmployeePage({ params, searchParams }: { params: P
               </div>
             </details>
           ) : null}
-          <p className="text-xs text-muted-foreground">
-            Suspendarea, încetarea și generarea contractului / actelor adiționale din modele vin în etapa 3.
-          </p>
+          <ContractEvents
+            personId={id}
+            contract={contract}
+            suspensions={events.suspensions.filter((s) => s.contractId === contract.id)}
+            termination={terminationOf(contract.id)}
+            previous={contracts.filter((c) => c.id !== contract.id && c.status === "terminated").map((c) => ({ contract: c, termination: terminationOf(c.id) }))}
+            addenda={addenda}
+            gen={gen}
+            today={today}
+            suspended={Boolean(sp.suspended)}
+          />
         </div>
       ) : null}
 
@@ -358,6 +377,29 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             <p className="text-sm text-muted-foreground">Dosarul este gol.</p>
           )}
           <p className="text-xs text-muted-foreground">Linkurile către documente sunt valabile 5 minute; reîncărcați pagina dacă a expirat unul.</p>
+          <Card>
+            <CardHeader>
+              <CardTitle>Documente generate</CardTitle>
+              <CardDescription>Generate din modele (contract, acte adiționale, decizii). Se generează din tabul Contract.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {generated.length ? (
+                <ul className="grid gap-2 text-sm">
+                  {generated.map((g) => (
+                    <li key={g.id} className="flex flex-wrap items-center gap-2">
+                      <Link href={`/app/documents/${g.id}`} className="font-medium hover:underline">
+                        {g.title}
+                      </Link>
+                      <GeneratedStatusBadge status={g.status} />
+                      <span className="text-xs text-muted-foreground">{formatRo(g.createdAt.toISOString().slice(0, 10))}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nu a fost generat încă niciun document.</p>
+              )}
+            </CardContent>
+          </Card>
         </div>
       ) : null}
 
@@ -427,5 +469,149 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         </p>
       ) : null}
     </div>
+  );
+}
+
+type ContractRow = Awaited<ReturnType<typeof getEmployee>> extends infer E ? (E extends { contracts: (infer C)[] } ? C : never) : never;
+type Events = Awaited<ReturnType<typeof eventsOfPerson>>;
+
+/** Contract tab, stage 3: documents, suspensions, termination and the previous contract of a re-hired person. */
+function ContractEvents({
+  personId,
+  contract,
+  suspensions,
+  termination,
+  previous,
+  addenda,
+  gen,
+  today,
+  suspended,
+}: {
+  personId: string;
+  contract: ContractRow;
+  suspensions: Events["suspensions"];
+  termination: Events["terminations"][number] | undefined;
+  previous: { contract: ContractRow; termination: Events["terminations"][number] | undefined }[];
+  addenda: Awaited<ReturnType<typeof addendaOf>>;
+  gen: (code: string, extra?: string) => string;
+  today: string;
+  suspended: boolean;
+}) {
+  const base = `/app/employees/${personId}/contracts/${contract.id}`;
+  const basisLabel = (t: { basisCode: string; legalBasis: string }) => {
+    const b = terminationBasis(t.basisCode);
+    return b && b.code !== "other" ? b.label : t.legalBasis;
+  };
+  return (
+    <>
+      {suspended ? <Alert variant="success">Suspendarea a fost înregistrată. Generați decizia de suspendare din lista de mai jos.</Alert> : null}
+      {termination ? (
+        <Alert variant={contract.status === "terminated" ? "destructive" : "warning"}>
+          <p className="font-medium">
+            {contract.status === "terminated" ? "Contract încetat" : "Încetare programată"} la {formatRo(termination.terminationDate)} – {basisLabel(termination)} (
+            {TERMINATION_CATEGORY_LABELS[termination.category]})
+          </p>
+          <p className="text-sm">
+            Ultima zi lucrată: {formatRo(termination.lastWorkedDay)}.{" "}
+            <Link href={`${base}/terminate`} className="underline">
+              Documente și lichidare
+            </Link>
+          </p>
+        </Alert>
+      ) : null}
+      {previous.length && contract.status !== "terminated" ? (
+        <Alert>
+          {previous.map(({ contract: c, termination: t }) => (
+            <p key={c.id} className="text-sm">
+              Reangajat. Contractul anterior nr. {c.number} (marca {c.employeeNo}, {c.jobTitle}) a încetat
+              {t ? ` la ${formatRo(t.terminationDate)}, temei: ${basisLabel(t)}` : ""}.{" "}
+              <Link href={`/app/employees/${personId}?tab=contract&c=${c.id}`} className="underline">
+                Vezi contractul încetat
+              </Link>
+            </p>
+          ))}
+        </Alert>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Documente din modele</CardTitle>
+          <CardDescription>Platforma verifică datele obligatorii înainte de generare și arată ce lipsește.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            <Link href={gen("contract")} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Generează contractul individual de muncă
+            </Link>
+          </div>
+          {addenda.length ? (
+            <ul className="grid gap-1">
+              {addenda.map((a) => (
+                <li key={a.addendumNo} className="flex flex-wrap items-center gap-2">
+                  <Link href={gen("addendum", `&aa=${a.addendumNo}`)} className="font-medium underline">
+                    Generează AA{a.addendumNo}
+                  </Link>
+                  <span className="text-muted-foreground">
+                    din {formatRo(a.effectiveDate)}: {a.fields.join(", ").toLowerCase()}
+                    {a.scheduled ? " (programat)" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Nu există acte adiționale pentru acest contract.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Suspendări</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm">
+          {suspensions.length ? (
+            <ul className="grid gap-4">
+              {suspensions.map((s) => (
+                <li key={s.id} className="grid gap-2 rounded-md border p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">
+                      {formatRo(s.startDate)} – {s.resumedOn ? formatRo(addDays(s.resumedOn, -1)) : s.plannedEndDate ? formatRo(s.plannedEndDate) : "nedeterminat"}
+                    </span>
+                    {s.current ? <Badge variant="warning">În curs</Badge> : s.startDate > today ? <Badge variant="outline">Programată</Badge> : null}
+                    <span className="text-muted-foreground">{s.title}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <Link href={gen("suspension", `&s=${s.id}`)} className="underline">
+                      Generează decizia de suspendare
+                    </Link>
+                    {s.resumedOn ? (
+                      <Link href={gen("resumption", `&s=${s.id}`)} className="underline">
+                        Generează decizia de încetare a suspendării (reluare {formatRo(s.resumedOn)})
+                      </Link>
+                    ) : null}
+                  </div>
+                  {!s.resumedOn && contract.status !== "terminated" ? (
+                    <ResumeForm personId={personId} contractId={contract.id} suspensionId={s.id} defaultDate={s.plannedEndDate ? addDays(s.plannedEndDate, 1) : ""} />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Contractul nu a fost suspendat.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {contract.status !== "terminated" && !termination ? (
+        <div className="flex flex-wrap gap-2">
+          <Link href={`${base}/suspend`} className={buttonVariants({ variant: "outline" })}>
+            Suspendă contractul
+          </Link>
+          <Link href={`${base}/terminate`} className={buttonVariants({ variant: "destructive" })}>
+            Încetare contract
+          </Link>
+        </div>
+      ) : null}
+    </>
   );
 }

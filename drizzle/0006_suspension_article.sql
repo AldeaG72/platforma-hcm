@@ -1,0 +1,1 @@
+ALTER TABLE "suspension" ADD COLUMN "article" text DEFAULT '' NOT NULL;

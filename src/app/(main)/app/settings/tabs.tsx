@@ -9,6 +9,8 @@ const TABS = [
   { href: "/app/settings/structure", label: "Structură" },
   { href: "/app/settings/schedules", label: "Programe de lucru" },
   { href: "/app/settings/holidays", label: "Sărbători legale" },
+  { href: "/app/settings/documents", label: "Documente" },
+  { href: "/app/settings/templates", label: "Modele" },
 ];
 
 export function SettingsTabs() {

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { initialFormState } from "@/lib/form";
 import { DEPENDENT_RELATIONS } from "@/lib/personnel-labels";
-import { addDependentAction, uploadDocumentAction } from "../actions";
+import { addDependentAction, endSuspensionAction, uploadDocumentAction } from "../actions";
 
 export function DependentForm({ personId }: { personId: string }) {
   const [state, action] = useActionState(addDependentAction.bind(null, personId), initialFormState);
@@ -58,5 +58,15 @@ export function UploadForm({ personId, categories }: { personId: string; categor
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+export function ResumeForm({ personId, contractId, suspensionId, defaultDate }: { personId: string; contractId: string; suspensionId: string; defaultDate: string }) {
+  const [state, action] = useActionState(endSuspensionAction.bind(null, personId, contractId, suspensionId), initialFormState);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2" key={state.nonce ?? 0}>
+      <Field name="resumedOn" label="Prima zi de reluare a activității" type="date" defaultValue={defaultDate} state={state} />
+      <SubmitButton variant="outline">Salvează reluarea</SubmitButton>
+    </form>
   );
 }

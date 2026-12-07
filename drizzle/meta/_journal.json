@@ -29,6 +29,27 @@
       "when": 1796660714570,
       "tag": "0003_personnel_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796663119677,
+      "tag": "0004_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796663120308,
+      "tag": "0005_documents_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796663268176,
+      "tag": "0006_suspension_article",
+      "breakpoints": true
     }
   ]
 }

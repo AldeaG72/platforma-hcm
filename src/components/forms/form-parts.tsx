@@ -60,8 +60,8 @@ export function Field({
         required={required}
         aria-invalid={errors ? true : undefined}
         aria-describedby={errors ? `${id}-err` : hint ? `${id}-hint` : undefined}
-        defaultValue={state?.values?.[name] ?? (defaultValue as string | undefined)}
-        key={state?.values?.[name] ?? String(defaultValue ?? "")}
+        {...(inputProps.value !== undefined ? {} : { defaultValue: state?.values?.[name] ?? (defaultValue as string | undefined) })}
+        key={inputProps.value !== undefined ? "controlled" : (state?.values?.[name] ?? String(defaultValue ?? ""))}
       />
       {hint && !errors ? (
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">

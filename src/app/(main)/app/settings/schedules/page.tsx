@@ -38,7 +38,16 @@ export default async function SchedulesPage() {
                     {s.name}
                     {s.description ? <div className="text-xs text-muted-foreground">{s.description}</div> : null}
                   </TableCell>
-                  <TableCell>{SCHEDULE_KIND_LABELS[s.kind]}</TableCell>
+                  <TableCell>
+                    {SCHEDULE_KIND_LABELS[s.kind]}
+                    {s.startTime && s.endTime ? (
+                      <div className="text-xs text-muted-foreground">
+                        {s.startTime}–{s.endTime}
+                        {s.breakMinutes ? `, pauză ${s.breakMinutes} min` : ""}
+                        {s.workDays ? `, ${s.workDays}` : ""}
+                      </div>
+                    ) : null}
+                  </TableCell>
                   <TableCell>{s.hoursPerDay}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     <ActiveBadge active={s.isActive} />
