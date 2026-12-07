@@ -2,6 +2,8 @@ import "server-only";
 import { and, asc, desc, eq, inArray, lte, max, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withContext, type Tx } from "@/db/context";
+import { formatCycle, parseCycle } from "@/lib/timesheet";
+import type { ShiftDay } from "@/db/schema";
 import { contract, contractChange, costCenter, department, dependent, documentCategory, employeeDocument, holidayOverride, person, team, workPoint, workSchedule } from "@/db/schema";
 import { diffFields, recordAudit, type AuditActor } from "@/lib/audit";
 import { isoDate } from "@/lib/dates";
@@ -706,9 +708,28 @@ export const scheduleInput = z.object({
   description: z.string().trim().max(300).optional(),
 });
 
+/** Working weekdays from the form (`wd_1` … `wd_7`) and the shift cycle (text + start date). */
+export function schedulePattern(raw: Record<string, unknown>, kind: string): { ok: true; weekdays: number[]; cycle: ShiftDay[] | null; cycleStart: string | null } | { ok: false; fieldErrors: FieldErrors } {
+  const weekdays = [1, 2, 3, 4, 5, 6, 7].filter((d) => raw[`wd_${d}`] === "on" || raw[`wd_${d}`] === "true");
+  const anyWeekday = [1, 2, 3, 4, 5, 6, 7].some((d) => raw[`wd_${d}`] !== undefined);
+  if (kind === "fixed" && anyWeekday && !weekdays.length) return { ok: false, fieldErrors: { weekdays: ["Alegeți cel puțin o zi de lucru."] } };
+  if (kind !== "shifts") return { ok: true, weekdays: weekdays.length ? weekdays : [1, 2, 3, 4, 5], cycle: null, cycleStart: null };
+  const text = String(raw.cycle ?? "").trim();
+  const start = String(raw.cycleStart ?? "").trim();
+  if (!text && !start) return { ok: true, weekdays: [1, 2, 3, 4, 5], cycle: null, cycleStart: null };
+  const errors: FieldErrors = {};
+  const parsed = parseCycle(text);
+  if (!parsed.ok) errors.cycle = [parsed.error];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) errors.cycleStart = ["Data primei zile din ciclu este obligatorie."];
+  if (Object.keys(errors).length) return { ok: false, fieldErrors: errors };
+  return { ok: true, weekdays: [1, 2, 3, 4, 5], cycle: (parsed as { cycle: ShiftDay[] }).cycle, cycleStart: start };
+}
+
 export async function createSchedule(actor: AuditActor, companyId: string, raw: Record<string, unknown>): Promise<Result> {
   const parsed = scheduleInput.safeParse(raw);
   if (!parsed.success) return { ok: false, fieldErrors: errorsOf(parsed.error) };
+  const pattern = schedulePattern(raw, parsed.data.kind);
+  if (!pattern.ok) return pattern;
   try {
     await withContext({ companyId }, async (tx) => {
       const d = parsed.data;
@@ -716,6 +737,9 @@ export async function createSchedule(actor: AuditActor, companyId: string, raw: 
         .insert(workSchedule)
         .values({
           ...d,
+          weekdays: pattern.weekdays,
+          cycle: pattern.cycle,
+          cycleStart: pattern.cycleStart,
           startTime: d.startTime ?? null,
           endTime: d.endTime ?? null,
           breakMinutes: d.breakMinutes ?? null,
@@ -743,6 +767,28 @@ export async function createSchedule(actor: AuditActor, companyId: string, raw: 
     throw err;
   }
   return { ok: true };
+}
+
+/** Changes the working days of a fixed schedule or the cycle of a shift schedule. */
+export async function updateSchedulePattern(actor: AuditActor, companyId: string, id: string, raw: Record<string, unknown>): Promise<Result> {
+  return withContext({ companyId }, async (tx) => {
+    const [before] = await tx.select().from(workSchedule).where(eq(workSchedule.id, id));
+    if (!before) return { ok: false, fieldErrors: {}, message: "Programul nu există." };
+    const pattern = schedulePattern(raw, before.kind);
+    if (!pattern.ok) return pattern;
+    if (before.kind === "shifts" && !pattern.cycle) return { ok: false, fieldErrors: { cycle: ["Scrieți ciclul turelor."] } };
+    const next = { weekdays: pattern.weekdays, cycle: pattern.cycle, cycleStart: pattern.cycleStart };
+    await tx.update(workSchedule).set(next).where(eq(workSchedule.id, id));
+    await recordAudit(tx, actor, {
+      companyId,
+      action: "work_schedule.updated",
+      entityType: "work_schedule",
+      entityId: id,
+      summary: before.name,
+      changes: diffFields({ weekdays: before.weekdays.join(","), cycle: formatCycle(before.cycle), cycleStart: before.cycleStart }, { weekdays: next.weekdays.join(","), cycle: formatCycle(next.cycle), cycleStart: next.cycleStart }),
+    });
+    return { ok: true };
+  });
 }
 
 export async function setScheduleActive(actor: AuditActor, companyId: string, id: string, isActive: boolean) {

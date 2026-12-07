@@ -3,6 +3,9 @@ import { ActiveBadge } from "@/components/status-badges";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SCHEDULE_KIND_LABELS } from "@/lib/personnel-labels";
+import { SchedulePatternForm } from "@/components/timesheet/timesheet-actions";
+import { formatCycle, WEEKDAY_SHORT } from "@/lib/timesheet";
+import { schedulePatternAction } from "../../timesheet/actions";
 import { requireCompanyRole } from "@/lib/viewer";
 import { getLookups } from "@/server/personnel";
 import { setScheduleActiveAction } from "../actions";
@@ -16,7 +19,7 @@ export default async function SchedulesPage() {
       <CardHeader>
         <CardTitle>Programe de lucru</CardTitle>
         <CardDescription>
-          Tipurile de program folosite în firmă: fix, ture cu model repetitiv sau individual (completat lunar). Modelul detaliat al turelor se configurează la pontaj (etapa 5).
+          Tipurile de program folosite în firmă: fix (zilele de lucru), ture cu model repetitiv (ciclul și data de start) sau individual (completat lunar în pontaj). Pontajul, condica și calculul zilelor de concediu folosesc programul fiecărui angajat.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -46,6 +49,17 @@ export default async function SchedulesPage() {
                         {s.breakMinutes ? `, pauză ${s.breakMinutes} min` : ""}
                         {s.workDays ? `, ${s.workDays}` : ""}
                       </div>
+                    ) : null}
+                    <div className="text-xs text-muted-foreground">
+                      {s.kind === "fixed" ? `Zile: ${s.weekdays.map((d) => WEEKDAY_SHORT[d - 1]).join(", ")}` : s.kind === "shifts" ? (s.cycle?.length ? `Ciclu de ${s.cycle.length} zile din ${s.cycleStart?.split("-").reverse().join(".")}` : "Ciclul turelor nu este completat") : "Completat lunar"}
+                    </div>
+                    {s.kind !== "individual" ? (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-primary">Modifică modelul</summary>
+                        <div className="mt-2">
+                          <SchedulePatternForm action={schedulePatternAction.bind(null, s.id)} kind={s.kind} weekdays={s.weekdays} cycle={formatCycle(s.cycle)} cycleStart={s.cycleStart} />
+                        </div>
+                      </details>
                     ) : null}
                   </TableCell>
                   <TableCell>{s.hoursPerDay}</TableCell>

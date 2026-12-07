@@ -44,6 +44,7 @@ import { fullName } from "@/lib/personnel-labels";
 import type { HolidayCheck } from "@/lib/working-days";
 import { ALLOWED_TYPES, MAX_FILE_BYTES, removePrivateFile, sniffType, writePrivateFile } from "./documents";
 import { dateField } from "./personnel-input";
+import { workDayFor } from "./schedules";
 import { ensureDocumentCategories, errorsOf, holidayCheckFor, InputError, todayIso, type FieldErrors, type Result } from "./personnel";
 
 // Leave (SPEC §6.10). RLS keeps every query inside the company; on top of that,
@@ -214,6 +215,7 @@ export async function annualBalanceIn(
   opts: { rounding: Rounding; carryoverMonths: number; isHoliday: HolidayCheck; exclude?: string },
 ): Promise<AnnualBalance & { carryoverSet: boolean }> {
   const employment = await employmentOf(tx, c);
+  const workDay = await workDayFor(tx, c, opts.isHoliday);
   const rows = await tx
     .select()
     .from(leaveEntitlement)
@@ -237,6 +239,7 @@ export async function annualBalanceIn(
         approved: toRanges(prevReq.filter((r) => r.status === "approved")),
         pending: [],
         isHoliday: opts.isHoliday,
+        workDay,
       });
       carryover = Math.max(0, pb.remainingYear);
     }
@@ -252,6 +255,7 @@ export async function annualBalanceIn(
     approved: toRanges(reqs.filter((r) => r.status === "approved")),
     pending: toRanges(reqs.filter((r) => r.status !== "approved")),
     isHoliday: opts.isHoliday,
+    workDay,
   });
   return { ...b, carryoverSet: Boolean(cur) };
 }
@@ -437,7 +441,7 @@ export async function submitLeave(actor: LeaveActor, raw: Record<string, unknown
       if (v.startDate < c.startDate) errors.startDate = [`Contractul începe pe ${c.startDate.split("-").reverse().join(".")}.`];
       if (employment.endDate && v.endDate > employment.endDate) errors.endDate = [`Contractul se încheie pe ${employment.endDate.split("-").reverse().join(".")}.`];
       const isHoliday = await holidayCheckFor(tx);
-      const days = countLeaveDays(v.startDate, v.endDate, t.unit, isHoliday);
+      const days = countLeaveDays(v.startDate, v.endDate, t.unit, isHoliday, await workDayFor(tx, c, isHoliday));
       if (days === 0) errors.endDate = ["Perioada nu conține nicio zi lucrătoare."];
       if (t.kind === "event" && t.eventDays && days > t.eventDays) errors.endDate = [`${t.name}: maximum ${t.eventDays} ${t.eventDays === 1 ? "zi" : "zile"} lucrătoare.`];
       if (t.kind === "event" && !v.eventDate) errors.eventDate = ["Data evenimentului este obligatorie."];
@@ -537,7 +541,9 @@ async function applyCancellation(tx: Tx, r: RequestRow, from: IsoDate) {
   }
   const [t] = await tx.select().from(leaveType).where(eq(leaveType.id, r.leaveTypeId));
   const end = addDays(from, -1);
-  const days = countLeaveDays(r.startDate, end, t.unit, await holidayCheckFor(tx));
+  const isHoliday = await holidayCheckFor(tx);
+  const [c] = await tx.select({ id: contract.id, workScheduleId: contract.workScheduleId }).from(contract).where(eq(contract.id, r.contractId));
+  const days = countLeaveDays(r.startDate, end, t.unit, isHoliday, c ? await workDayFor(tx, c, isHoliday) : undefined);
   await tx
     .update(leaveRequest)
     .set({ endDate: end, days, originalEndDate: r.originalEndDate ?? r.endDate, cancelStatus: null, updatedAt: new Date() })

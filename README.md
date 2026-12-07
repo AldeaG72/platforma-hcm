@@ -8,7 +8,7 @@ Platformă web pentru administrarea personalului, pentru firmele din România. S
 
 - **Node.js 22** sau mai nou: https://nodejs.org
 - **PostgreSQL 16**: https://www.postgresql.org/download/ (pe Windows/Mac, instalatorul oficial; la instalare rețineți parola utilizatorului `postgres`)
-- **LibreOffice** (opțional, pentru descărcarea documentelor generate ca PDF): https://www.libreoffice.org/download/ . Dacă nu e găsit automat, puneți calea programului `soffice` în `.env.local`, la `SOFFICE_PATH`. Fără LibreOffice, documentele se descarcă în Word și se pot tipări din browser.
+- **LibreOffice** (opțional, pentru descărcarea documentelor generate ca PDF): https://www.libreoffice.org/download/ . Dacă nu e găsit automat, puneți calea programului `soffice` în `.env.local`, la `SOFFICE_PATH`. Fără LibreOffice, documentele se descarcă în Word și se pot tipări din browser; pontajul și condica se exportă atunci doar în Excel.
 
 ## Pornire locală
 

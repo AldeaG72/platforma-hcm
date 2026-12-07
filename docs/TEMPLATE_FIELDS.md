@@ -114,6 +114,20 @@ Se generează de HR din pagina cererii („Generează cererea din model”); val
 | `daca_puericultura` | Blocul despre cursul de puericultură (paternal) | Întotdeauna fals deocamdată — **de confirmat** |
 | `nr_inregistrare`, `data_inregistrare` | Numărul din registrul de intrări | Registrul ales la generare |
 
+## Decizie de primă (`Decizie_prima.docx`)
+
+Se generează de HR din „Variabilele lunii” („Generează decizia (Word)”), din variabilele lunii ale căror tipuri sunt marcate „intră în decizia de primă”.
+
+| Câmp | Valoare | Sursa |
+|---|---|---|
+| `{{#prime}} … {{/prime}}` | Câte un rând pe angajat | Variabilele lunii (sumele aceluiași angajat se adună) |
+| `nr_crt` | Numărul rândului | Calculat |
+| `angajat_nume` | Numele angajatului | Fișa persoanei |
+| `valoare_prima` | Suma (lei, cu două zecimale) | Variabilele lunii |
+| `total_prime` | Totalul primelor | Calculat |
+| `luna_prime`, `an_prime` | Luna (în litere) și anul | Luna aleasă |
+| `nr_decizie`, `data_decizie` | Numărul și data deciziei | Introduse de HR la generare (nu din registru — **de confirmat**) |
+
 ## Calcule folosite în documente
 
 | Calcul | Regula | Stare |

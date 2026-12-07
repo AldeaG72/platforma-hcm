@@ -8,7 +8,8 @@
 **Etapa 2 — Personal: FINALIZATĂ** (product owner-ul a cerut continuarea fără confirmare intermediară, cu raportare la final).
 **Etapa 3 — Documente: FINALIZATĂ.**
 **Etapa 4 — Concedii și contul de angajat: FINALIZATĂ.**
-Urmează: **Etapa 5 — Pontaj și variabile.**
+**Etapa 5 — Pontaj și variabile: FINALIZATĂ.**
+Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 
 ## Sesiuni
 
@@ -67,6 +68,19 @@ Urmează: **Etapa 5 — Pontaj și variabile.**
 - Date fictive noi: conturi de angajat (Dobre Alina – manager și angajat, Neagu Ioana, Barbu Cosmin – sold negativ, Iordache Florin – invitat), 15 cereri în toate stările, report care expiră curând, o cerere de corectare.
 - Teste: 205 teste unitare/integrare (inclusiv 29 pentru concedii: acces pe roluri, aprobări, anulări, solduri, izolare între firme) + 34 teste în browser. Toate trec.
 
+### 2026-12-07 — Sesiunea 5 (etapa 5)
+- **Programe de lucru cu model** (Setări firmă → Programe de lucru): programul fix are zilele săptămânii bifate; turele au un ciclu repetitiv (o zi pe rând: „07:00-19:00”, „12”, „L”) și data primei zile din ciclu; programul individual se completează lunar, în pontaj (ore planificate + interval pe fiecare zi).
+- **Calculul concediilor folosește programul:** CO și celelalte concedii în zile lucrătoare se numără pe zilele din program (la ture: doar zilele de tură). Programul individual necompletat → luni–vineri.
+- **Pontajul** (HR → Pontaj): generat automat pe lună din program, contract (început, sfârșit, transfer între departamente din istoric), concedii aprobate, sărbători legale și suspendări (coduri CO, CM, CFP, SL, CIC, M, FP, ST, SUS…). Orele de noapte (22–06) și cele din weekend / sărbătoare se calculează din interval. Se regenerează cât timp luna e deschisă, fără să piardă ce s-a introdus manual. Filtru pe departament, avertizări (ex. program individual necompletat), totaluri pe angajat.
+- **Ore și absențe** (Echipa mea): managerul vede pontajul subordonaților (nu și pe al lui) și introduce absențe nemotivate, ore suplimentare (plătite / compensate cu timp liber), ore de noapte, de weekend și observații. Orele lucrate și intervalul le modifică doar HR.
+- **Validare HR:** HR validează luna (cu lista avertizărilor înainte); după validare managerii nu mai pot modifica, iar HR corectează doar cu motiv — corecturile rămân în istoric și apar în lista „Corecturi după validare”. Fiecare modificare are istoric (cine, când, ce câmp, vechi → nou).
+- **Exporturi** (Excel și PDF): pontajul clasic (o linie pe angajat, coduri pe zile, totaluri), condica de prezență (o foaie pe angajat, intrare/ieșire, cu sau fără coloana de semnătură), tichetele de masă (zile efectiv lucrate × valoarea nominală din contract). Exportul se face pe firmă, pe departament sau pe angajat; fiecare export e trecut în jurnal.
+- **Variabilele lunii** (HR → Variabilele lunii): prime, bonusuri, alte venituri, avansuri, popriri, alte rețineri pe contract și lună; adăugare manuală, import din modelul Excel (cu listă de tipuri; se importă toate rândurile sau niciunul, cu erorile pe rând), export Excel. Tipurile se configurează în Setări firmă → Variabile (venit / reținere, dacă intră în decizia de primă).
+- **Decizia de primă:** generată din variabilele marcate, cu număr și dată introduse de HR (modelul `Decizie_prima.docx`).
+- Panoul HR arată starea pontajului pentru luna trecută și luna curentă.
+- Date fictive noi: ciclul turelor la depozit (12 h zi / 12 h noapte / 2 zile libere), tipurile de variabile și 5 variabile în luna curentă (prime, bonus, avans, poprire).
+- Teste: 239 teste unitare/integrare (inclusiv 18 pentru logica pontajului și 16 pentru servicii: generare, ture, scope manager, validare, corecturi, exporturi, variabile, import, decizie, izolare între firme) + teste în browser pentru fluxurile etapei 5. Toate trec.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -95,11 +109,21 @@ Urmează: **Etapa 5 — Pontaj și variabile.**
 | Reportul automat se calculează doar când anul anterior e cunoscut în platformă (drept, cereri sau contract început atunci); altfel 0 până îl setează HR | Evită un report nerealist la preluarea datelor. **De confirmat.** |
 | Un concediu de odihnă nu poate trece dintr-un an în altul (se fac două cereri) | Soldul e pe an. **De confirmat.** |
 | Concediile înregistrate de HR sunt aprobate direct | HR introduce de obicei concedii deja aprobate pe hârtie. **De confirmat.** |
-| Zilele lucrătoare = luni–vineri fără sărbători, inclusiv pentru programele în ture/individuale, până la pontaj (etapa 5) | **De confirmat.** |
+| Zilele lucrătoare pentru concedii = zilele din programul angajatului (fix: zilele bifate fără sărbători; ture: zilele de tură; individual necompletat: luni–vineri) | Etapa 5. Previzualizarea din formularul de cerere numără încă luni–vineri; numărul calculat pe server e cel valabil. **De confirmat.** |
 | Originalul certificatului medical: termen ziua 5 a lunii următoare | **De confirmat.** |
 | Managerul vede concediul medical doar ca „Absent”; colegii văd doar contactul de serviciu și „absent” | Date de sănătate (GDPR art. 9). |
 | Angajatul vede în Documente doar copiile semnate (și anexele propriilor cereri) | Dosarul complet rămâne la HR. **De confirmat.** |
 | Blocul „puericultură” din cererea de concediu paternal e lăsat necompletat | Nu există încă evidența cursului. **De confirmat.** |
+| Codurile din pontaj se scriu doar pe zilele din program (CM nu apare în weekend la programul fix) | **De confirmat.** |
+| Precedență: în afara contractului → suspendare → concediu în zile calendaristice (CM) → SL (program fix) → concediu în zile lucrătoare → lucrat | CM are prioritate față de sărbătoare; SL față de CO. **De confirmat.** |
+| Coduri suspendare: creșterea copilului → CIC, copil bolnav → CM, CFP → CFP, formare → FP, maternitate → M, șomaj tehnic → ST, alte → SUS | **De confirmat.** |
+| Part-time pe ture: lucrează proporțional din fiecare tură (ore tură × ore contract / 8) | **De confirmat.** |
+| Departamentul pe zi vine din istoricul contractului; programul și orele pe zi folosesc valorile curente | Simplificare. **De confirmat.** |
+| Tichetele = zile efectiv lucrate (cu ore > 0), doar dacă contractul are valoare nominală | **De confirmat.** |
+| Managerul nu își vede/completează propriul pontaj; poate pune doar codul NE (nu și alte absențe) | Absențele motivate vin din concedii. **De confirmat.** |
+| Decizia de primă nu se stochează și nu primește număr din registru (numărul îl scrie HR) | **De confirmat.** |
+| Tipurile implicite de variabile: Primă, Bonus de performanță (în decizia de primă), Alte venituri, Avans, Poprire, Altă reținere | **De confirmat.** |
+| Exportul PDF al pontajului / condicii se face cu LibreOffice pe server | Fără LibreOffice, exportul PDF arată o eroare; Excel merge oricum. |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -110,7 +134,8 @@ Urmează: **Etapa 5 — Pontaj și variabile.**
 - Etapa 3: `document_template` (versiunile firmei), `document_setting`, `generated_document` (valori + versiune model + stare), `register` / `register_entry`, `suspension`, `termination` (cifrele de lichidare, debite, listă de verificare), `work_schedule.start_time/end_time/break_minutes/work_days`. Toate cu RLS + trigger care refuză legarea de date din altă firmă (`drizzle/0005_documents_rls.sql`).
 - Etapa 2: `person.work_email/work_phone` (contact de serviciu, vizibil în organigramă), `person.user_id` (contul de angajat, etapa 4), `work_schedule`, `document_category.is_sensitive` (ascunse managerilor), `contract_change.status` (programată/aplicată) + `addendum_no`, `import_batch` (fișierul verificat, valabil o oră).
 - Etapa 4: `leave_type`, `leave_setting`, `leave_entitlement` (report pe contract și an), `leave_request` (+ certificat medical, eveniment, anulare), `leave_request_event` (istoricul), `correction_request`, `manager_visibility`. RLS + trigger de firmă (`drizzle/0007_leave.sql`, `0008_leave_rls.sql`).
-- Amânate: sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
+- Etapa 5: `work_schedule.weekdays/cycle/cycle_start`, `timesheet` (luna, deschis/validat), `timesheet_day` (valori calculate + introduse + plan individual), `timesheet_correction` (istoricul modificărilor, cu motiv după validare), `variable_type`, `monthly_variable_line`. RLS + trigger de firmă (`drizzle/0009_timesheet.sql`, `0010_timesheet_rls.sql`).
+- Amânate: importul din Excel al programului individual (etapa 5); sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
 1. **Trimitere greșită:** §6.1 pct. 5 trimite la „6.20” pentru exportul complet; corect e §6.21. Am presupus 6.21.
@@ -123,6 +148,7 @@ Urmează: **Etapa 5 — Pontaj și variabile.**
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
+- **Etapa 5:** regulile marcate „De confirmat” pentru pontaj (precedența codurilor, codurile de suspendare, tichetele, part-time pe ture, ce poate introduce managerul); ciclul real al turelor de la depozit.
 - **Etapa 4:** lista rudelor pentru deces gr. 1 / gr. 2 și pentru căsătoria copilului; regulile marcate „De confirmat” în „Decizii luate” (acumulare, report, CO peste an, zile lucrătoare la ture, termenul originalului CM).
 - **Găzduirea unei versiuni de test online** (ex. Vercel regiunea Frankfurt + Supabase Frankfurt), ca product owner-ul să testeze fără instalare locală.
 - Din SPEC §14: notificări, regula de rotunjire CO, numerele de pornire ale registrelor, băncile, furnizorul SMS, lista rudelor, accesul administratorului în producție.
@@ -142,4 +168,4 @@ Urmează: **Etapa 5 — Pontaj și variabile.**
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 5 — Pontaj și variabile: generarea pontajului (cu concediile din etapa 4), ore introduse de manager + validare HR, export clasic și condică, tichete, variabilele lunii, decizie de primă. Zilele lucrătoare din programul de lucru vor intra și în calculul concediilor.
+Etapa 6 — Luna de salarizare (pachetul lunar către furnizorul de salarizare: pontaj validat, variabile, modificări de personal) și solicitările angajaților.

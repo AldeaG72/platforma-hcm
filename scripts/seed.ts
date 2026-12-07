@@ -2,7 +2,7 @@
 // Stage 1: platform administrator, two companies with HR users and structure.
 // Stage 2: employees, contracts with history, dependents, one document.
 // Stage 4: employee and manager accounts, leave requests and balances.
-// Timesheets etc. are added by later stages.
+// Stage 5: shift cycle, variable types and monthly variables (timesheets are generated on open).
 //
 // Usage: npm run db:seed   (wipes and re-creates the DEVELOPMENT database content)
 import { hashPassword } from "better-auth/crypto";
@@ -14,6 +14,7 @@ import * as s from "../src/db/schema";
 import { withCuiControlDigit } from "../src/lib/validation/cui";
 import { LEAVE_ACCOUNTS, seedLeave } from "./seed-leave";
 import { seedPersonnel } from "./seed-personnel";
+import { seedTimesheet } from "./seed-timesheet";
 
 config({ path: ".env.local", quiet: true });
 
@@ -117,6 +118,8 @@ async function main() {
     if (c.hr[0][1].endsWith("alfa.test")) {
       const leave = await seedLeave(db, company.id, { actorName: c.hr[0][0], actorUserId: null, mkUser, today: new Date().toISOString().slice(0, 10) });
       console.log(`  ${company.name}: ${leave.requests} cereri de concediu (${leave.pending} la manager)`);
+      const ts = await seedTimesheet(db, company.id, { actorName: c.hr[0][0], today: new Date().toISOString().slice(0, 10) });
+      console.log(`  ${company.name}: ${ts.variables} variabile lunare`);
     }
     await db.insert(s.auditLog).values({
       companyId: company.id,

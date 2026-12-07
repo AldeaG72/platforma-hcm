@@ -8,6 +8,8 @@ import { formatRo } from "@/lib/dates";
 import { legalHolidays } from "@/lib/holidays";
 import { leaveActorOf, requireViewer } from "@/lib/viewer";
 import { leaveCounts } from "@/server/leave";
+import { timesheetStatus } from "@/server/timesheet";
+import { monthNameRo, shiftMonthKey } from "@/lib/timesheet";
 import { listCompanyUsers } from "@/server/companies";
 import { listEmployees, upcomingExpiries } from "@/server/personnel";
 import { listStructure } from "@/server/structure";
@@ -36,7 +38,11 @@ export default async function AppHome() {
     listEmployees(active.companyId, { status: "active" }),
     upcomingExpiries(active.companyId),
   ]);
-  const leave = await leaveCounts(await leaveActorOf({ ...viewer, companyId: active.companyId }));
+  const actor = await leaveActorOf({ ...viewer, companyId: active.companyId });
+  const leave = await leaveCounts(actor);
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const prevMonth = shiftMonthKey(thisMonth, -1);
+  const [sheetPrev, sheetNow] = await Promise.all([timesheetStatus(actor, prevMonth), timesheetStatus(actor, thisMonth)]);
   const today = new Date().toISOString().slice(0, 10);
   const year = Number(today.slice(0, 4));
   const nextHoliday = [...legalHolidays(year), ...legalHolidays(year + 1)].find((h) => h.date >= today);
@@ -73,6 +79,23 @@ export default async function AppHome() {
                 ) : (
                   c.n
                 )}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {[
+          { month: prevMonth, status: sheetPrev },
+          { month: thisMonth, status: sheetNow },
+        ].map((t) => (
+          <Card key={t.month}>
+            <CardHeader className="pb-1">
+              <CardDescription>Pontaj {monthNameRo(t.month)}</CardDescription>
+              <CardTitle className="text-xl">
+                <Link href={`/app/timesheet?month=${t.month}`} className="hover:underline">
+                  {t.status === "validated" ? "Validat" : "Nevalidat"}
+                </Link>
               </CardTitle>
             </CardHeader>
           </Card>

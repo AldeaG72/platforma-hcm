@@ -50,10 +50,16 @@ export const RELATIONS: Record<"death_1" | "death_2" | "child", string[]> = {
 // ---------------------------------------------------------------- counting days
 
 /** Days a leave takes: working days (no weekends, no legal or company holidays) or calendar days. */
-export function countLeaveDays(from: IsoDate, to: IsoDate, unit: LeaveUnit, isHoliday: HolidayCheck): number {
+/** Whether a date is a working day of the employee (after their schedule); without one, Monday–Friday without holidays. */
+export type WorkDayCheck = (date: IsoDate) => boolean;
+
+export function countLeaveDays(from: IsoDate, to: IsoDate, unit: LeaveUnit, isHoliday: HolidayCheck, workDay?: WorkDayCheck): number {
   if (to < from) return 0;
   if (unit === "calendar") return Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000) + 1;
-  return countWorkingDays(from, to, isHoliday);
+  if (!workDay) return countWorkingDays(from, to, isHoliday);
+  let n = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) if (workDay(d)) n++;
+  return n;
 }
 
 const lastDayOfMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -106,12 +112,12 @@ export function carryoverExpiry(year: number, months: number): IsoDate {
 export type TakenRange = { startDate: IsoDate; endDate: IsoDate };
 
 /** Days of the ranges that fall inside [from, to]. */
-export function daysWithin(ranges: TakenRange[], from: IsoDate, to: IsoDate, unit: LeaveUnit, isHoliday: HolidayCheck): number {
+export function daysWithin(ranges: TakenRange[], from: IsoDate, to: IsoDate, unit: LeaveUnit, isHoliday: HolidayCheck, workDay?: WorkDayCheck): number {
   let n = 0;
   for (const r of ranges) {
     const a = maxDate(r.startDate, from);
     const b = minDate(r.endDate, to);
-    if (b >= a) n += countLeaveDays(a, b, unit, isHoliday);
+    if (b >= a) n += countLeaveDays(a, b, unit, isHoliday, workDay);
   }
   return n;
 }
@@ -152,22 +158,23 @@ export function annualBalance(opts: {
   approved: TakenRange[];
   pending: TakenRange[];
   isHoliday: HolidayCheck;
+  workDay?: WorkDayCheck;
 }): AnnualBalance {
-  const { employment, year, today, rounding, isHoliday } = opts;
+  const { employment, year, today, rounding, isHoliday, workDay } = opts;
   const yStart = iso(year, 1, 1);
   const yEnd = iso(year, 12, 31);
   const right = accruedLeave(employment, year, rounding);
   const accrued = accruedLeave(employment, year, rounding, today);
   const takenEnd = minDate(today, yEnd);
-  const taken = today < yStart ? 0 : daysWithin(opts.approved, yStart, takenEnd, "working", isHoliday);
-  const planned = daysWithin(opts.approved, maxDate(addDays(today, 1), yStart), yEnd, "working", isHoliday);
-  const pending = daysWithin(opts.pending, yStart, yEnd, "working", isHoliday);
+  const taken = today < yStart ? 0 : daysWithin(opts.approved, yStart, takenEnd, "working", isHoliday, workDay);
+  const planned = daysWithin(opts.approved, maxDate(addDays(today, 1), yStart), yEnd, "working", isHoliday, workDay);
+  const pending = daysWithin(opts.pending, yStart, yEnd, "working", isHoliday, workDay);
 
   let carryover = opts.carryover;
   let carryoverExpired = 0;
   const exp = opts.carryoverExpiresOn;
   if (exp && today > exp && carryover > 0) {
-    const usedBefore = daysWithin(opts.approved, yStart, minDate(exp, yEnd), "working", isHoliday);
+    const usedBefore = daysWithin(opts.approved, yStart, minDate(exp, yEnd), "working", isHoliday, workDay);
     const kept = Math.min(carryover, usedBefore);
     carryoverExpired = carryover - kept;
     carryover = kept;

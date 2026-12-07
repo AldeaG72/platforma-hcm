@@ -77,6 +77,25 @@ async function templateBytes(tx: Tx, code: TemplateCode, version?: number): Prom
   return { bytes: await readPrivateFile(row.storageKey), version: row.version };
 }
 
+/** Company fields shared by all templates (employer and representative). */
+export function companyValues(co: typeof company.$inferSelect): Record<string, string> {
+  return {
+    angajator_denumire: co.name,
+    angajator_sediu: co.registeredOffice,
+    angajator_reg_com: co.tradeRegisterNo,
+    angajator_cui: co.cui,
+    reprezentant_nume: co.legalRepName,
+    reprezentant_calitate: co.legalRepTitle,
+    director_nume: co.directorName ?? co.legalRepName,
+  };
+}
+
+/** Renders the company's active version of a template with the given values (company-level documents). */
+export async function renderCompanyTemplate(tx: Tx, code: TemplateCode, data: Record<string, unknown>) {
+  const tpl = await templateBytes(tx, code);
+  return { bytes: renderDocx(tpl.bytes, data), version: tpl.version };
+}
+
 export async function listTemplates(companyId: string) {
   const own = await withContext({ companyId }, (tx) => tx.select().from(documentTemplate).orderBy(asc(documentTemplate.code), desc(documentTemplate.version)));
   return Object.values(TEMPLATES).map((t) => {
@@ -597,10 +616,15 @@ export async function docxToHtml(bytes: Buffer): Promise<string> {
 
 /** PDF through LibreOffice when it is installed on the server; null otherwise. */
 export async function docxToPdf(bytes: Buffer): Promise<Buffer | null> {
+  return officeToPdf(bytes, "docx");
+}
+
+/** PDF of a Word or Excel file through LibreOffice; null when it is not installed. */
+export async function officeToPdf(bytes: Buffer, ext: "docx" | "xlsx"): Promise<Buffer | null> {
   const bin = process.env.SOFFICE_PATH || "soffice";
   const dir = await mkdtemp(path.join(os.tmpdir(), "hcm-pdf-"));
   try {
-    const src = path.join(dir, "document.docx");
+    const src = path.join(dir, `document.${ext}`);
     await writeFile(src, bytes, { mode: 0o600 });
     await exec(bin, ["--headless", "--norestore", `-env:UserInstallation=file://${dir}/profile`, "--convert-to", "pdf", "--outdir", dir, src], { timeout: 60_000 });
     return await readFile(path.join(dir, "document.pdf"));

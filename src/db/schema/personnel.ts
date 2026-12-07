@@ -16,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { user } from "./auth";
 import { company, costCenter, department, team, workPoint } from "./tenancy";
 
@@ -27,6 +28,9 @@ const companyRef = () =>
     .references(() => company.id, { onDelete: "cascade" });
 
 // ---------- company settings used by contracts ----------
+
+/** One day of a shift cycle. */
+export type ShiftDay = { hours: number; start?: string | null; end?: string | null };
 
 export const scheduleKind = pgEnum("schedule_kind", ["fixed", "shifts", "individual"]);
 
@@ -45,6 +49,11 @@ export const workSchedule = pgTable(
     breakMinutes: integer("break_minutes"),
     /** e.g. "luni până vineri". */
     workDays: text("work_days"),
+    /** Fixed schedules: working weekdays, 1 = Monday … 7 = Sunday. */
+    weekdays: integer("weekdays").array().notNull().default(sql`'{1,2,3,4,5}'::integer[]`),
+    /** Shift schedules: the repeating cycle (one entry per day, hours 0 = rest) and the date its first day falls on. */
+    cycle: jsonb("cycle").$type<ShiftDay[]>(),
+    cycleStart: day("cycle_start"),
     description: text("description"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: ts("created_at"),

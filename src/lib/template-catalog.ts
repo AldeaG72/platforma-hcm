@@ -147,7 +147,18 @@ export const TEMPLATES: Record<TemplateCode, TemplateInfo> = {
   certificate_employee: { code: "certificate_employee", title: "Adeverință de salariat", file: "Adeverinta_salariat.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },
   certificate_seniority: { code: "certificate_seniority", title: "Adeverință de vechime", file: "Adeverinta_vechime.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },
   certificate_contributions: { code: "certificate_contributions", title: "Adeverință de stagiu de cotizare", file: "Adeverinta_stagiu_cotizare.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },
-  bonus_decision: { code: "bonus_decision", title: "Decizie de acordare a primei", file: "Decizie_prima.docx", stage: 5, category: "Contracte și acte semnate", required: [], manual: [] },
+  bonus_decision: {
+    code: "bonus_decision",
+    title: "Decizie de acordare a primei",
+    file: "Decizie_prima.docx",
+    stage: 5,
+    category: "Contracte și acte semnate",
+    required: ["angajator_denumire", "total_prime", "luna_prime", "an_prime"],
+    manual: [
+      { key: "nr_decizie", label: "Numărul deciziei", required: true },
+      { key: "data_decizie", label: "Data deciziei", date: true, required: true },
+    ],
+  },
 };
 
 export const TEMPLATE_CODES = Object.keys(TEMPLATES) as TemplateCode[];
