@@ -20,15 +20,16 @@ export function pickActiveCompany(memberships: Membership[], rememberedId?: stri
 }
 
 /** All roles that apply in the active company, plus the platform-wide administrator role. */
-export function effectiveRoles(isPlatformAdmin: boolean, active: Membership | null): Set<Role> {
+export function effectiveRoles(isPlatformAdmin: boolean, active: Membership | null, isProvider = false): Set<Role> {
   const roles = new Set<Role>(active?.roles ?? []);
   if (isPlatformAdmin) roles.add("platform_admin");
+  if (isProvider) roles.add("payroll_provider");
   return roles;
 }
 
-/** HR (in any company) and platform administrators must use a second factor (SPEC §6.19). */
-export function isPrivileged(isPlatformAdmin: boolean, memberships: Membership[]): boolean {
-  return isPlatformAdmin || memberships.some((m) => m.roles.includes("hr"));
+/** HR (in any company), payroll providers and platform administrators must use a second factor (SPEC §6.19). */
+export function isPrivileged(isPlatformAdmin: boolean, memberships: Membership[], isProvider = false): boolean {
+  return isPlatformAdmin || isProvider || memberships.some((m) => m.roles.includes("hr"));
 }
 
 export function mustSetUpSecondFactor(opts: {
@@ -36,8 +37,9 @@ export function mustSetUpSecondFactor(opts: {
   isPlatformAdmin: boolean;
   memberships: Membership[];
   twoFactorEnabled: boolean;
+  isProvider?: boolean;
 }): boolean {
-  return opts.required && !opts.twoFactorEnabled && isPrivileged(opts.isPlatformAdmin, opts.memberships);
+  return opts.required && !opts.twoFactorEnabled && isPrivileged(opts.isPlatformAdmin, opts.memberships, opts.isProvider);
 }
 
 export function hasAnyRole(roles: Set<Role>, allowed: Role[]): boolean {

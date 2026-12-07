@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { withContext } from "@/db/context";
-import { company, companyUserRole, contract, correctionRequest, department, dependent, documentCategory, employeeDocument, generatedDocument, leaveRequest, leaveType, person, user } from "@/db/schema";
+import { company, companyUserRole, contract, correctionRequest, department, dependent, documentCategory, documentRequest, employeeDocument, generatedDocument, leaveRequest, leaveType, payrollFile, payrollMonth, payrollStatement, payrollStatementLine, person, user } from "@/db/schema";
 import { recordAudit, type AuditActor } from "@/lib/audit";
 import { sendInvitation } from "@/lib/invitations";
 import { fullName } from "@/lib/personnel-labels";
@@ -119,7 +119,19 @@ export async function employeeMayRead(actor: LeaveActor, documentId: string): Pr
       .select({ id: leaveRequest.id })
       .from(leaveRequest)
       .where(and(eq(leaveRequest.documentId, documentId), eq(leaveRequest.personId, actor.personId!)));
-    return Boolean(leave);
+    if (leave) return true;
+    // Payslips and provider documents published to the employee, final certificates of their requests.
+    const [paid] = await tx
+      .select({ id: payrollFile.id })
+      .from(payrollFile)
+      .innerJoin(contract, eq(contract.id, payrollFile.contractId))
+      .where(and(eq(payrollFile.documentId, documentId), eq(payrollFile.status, "published"), eq(contract.personId, actor.personId!)));
+    if (paid) return true;
+    const [req] = await tx
+      .select({ id: documentRequest.id })
+      .from(documentRequest)
+      .where(and(eq(documentRequest.finalDocumentId, documentId), eq(documentRequest.personId, actor.personId!), eq(documentRequest.status, "done")));
+    return Boolean(req);
   });
 }
 
@@ -143,6 +155,18 @@ export async function exportMyData(actor: LeaveActor) {
       .where(eq(employeeDocument.personId, personId));
     const generated = await tx.select({ title: generatedDocument.title, status: generatedDocument.status, createdAt: generatedDocument.createdAt }).from(generatedDocument).where(eq(generatedDocument.personId, personId));
     const corrections = await tx.select({ message: correctionRequest.message, status: correctionRequest.status, response: correctionRequest.response, createdAt: correctionRequest.createdAt }).from(correctionRequest).where(eq(correctionRequest.personId, personId));
+    const documentRequests = await tx
+      .select({ purpose: documentRequest.purpose, status: documentRequest.status, registerNo: documentRequest.registerNo, createdAt: documentRequest.createdAt })
+      .from(documentRequest)
+      .where(eq(documentRequest.personId, personId));
+    const payroll = contracts.length
+      ? await tx
+          .select({ month: payrollMonth.month, employeeNo: payrollStatementLine.employeeNo, gross: payrollStatementLine.gross, net: payrollStatementLine.net, payable: payrollStatementLine.payable })
+          .from(payrollStatementLine)
+          .innerJoin(payrollStatement, eq(payrollStatement.id, payrollStatementLine.statementId))
+          .innerJoin(payrollMonth, eq(payrollMonth.id, payrollStatement.payrollMonthId))
+          .where(and(inArray(payrollStatementLine.contractId, contracts.map((c) => c.id)), eq(payrollStatement.isCurrent, true), eq(payrollMonth.status, "approved")))
+      : [];
     const personData = omit(p, ["userId", "companyId"]);
     await recordAudit(tx, actor.audit, { companyId: actor.companyId, action: "gdpr.export", entityType: "person", entityId: personId, summary: "Export date personale" });
     return {
@@ -154,6 +178,8 @@ export async function exportMyData(actor: LeaveActor) {
       documents,
       generatedDocuments: generated,
       correctionRequests: corrections,
+      documentRequests,
+      approvedPayrollStatements: payroll,
     };
   });
   return data;

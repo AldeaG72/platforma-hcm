@@ -5,3 +5,4 @@ export * from "./personnel";
 export * from "./documents";
 export * from "./leave";
 export * from "./timesheet";
+export * from "./payroll";

@@ -4,7 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_VARIABLE_TYPES, VARIABLE_KIND_LABELS } from "@/lib/variables";
 import { withContext, type Tx } from "@/db/context";
-import { company, contract, monthlyVariableLine, person, termination, variableType } from "@/db/schema";
+import { bonusDecisionRecord, company, contract, monthlyVariableLine, person, termination, variableType } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { formatRo } from "@/lib/dates";
 import { fullName } from "@/lib/personnel-labels";
@@ -322,8 +322,8 @@ const decisionInput = z.object({
 
 /**
  * The bonus decision (Decizie_prima.docx) for the month, rendered on request from
- * the variables; the values used are kept in the audit log (de confirmat: whether
- * it should also get a number from a register).
+ * the variables. The number and date are kept for the payroll package; the values
+ * used are in the audit log (de confirmat: whether it should get a register number).
  */
 export async function bonusDecision(actor: TimesheetActor, month: string, raw: Record<string, unknown>): Promise<Result<{ bytes: Buffer; fileName: string }>> {
   hrOnly(actor);
@@ -343,6 +343,11 @@ export async function bonusDecision(actor: TimesheetActor, month: string, raw: R
       prime: list.map((r, i) => ({ nr_crt: String(i + 1), angajat_nume: r.name, valoare_prima: money(r.amount) })),
     };
     const { bytes, version } = await renderCompanyTemplate(tx, "bonus_decision", data);
+    // Kept so the decision goes into the monthly payroll package (SPEC §6.14).
+    await tx
+      .insert(bonusDecisionRecord)
+      .values({ companyId: actor.companyId, month, number: p.data.nr_decizie, decisionDate: p.data.data_decizie, createdByName: actor.audit.name })
+      .onConflictDoUpdate({ target: [bonusDecisionRecord.companyId, bonusDecisionRecord.month], set: { number: p.data.nr_decizie, decisionDate: p.data.data_decizie, createdByName: actor.audit.name, createdAt: new Date() } });
     await recordAudit(tx, actor.audit, {
       companyId: actor.companyId,
       action: "bonus_decision.generated",

@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { and, asc, eq, gte, inArray, lte, notInArray, or, isNull, sql } from "drizzle-orm";
 import { withContext, type Tx } from "@/db/context";
 import {
+  payrollMonth,
   company,
   contract,
   contractChange,
@@ -53,13 +54,13 @@ export type TimesheetActor = LeaveActor;
 type DayRow = typeof timesheetDay.$inferSelect;
 type SheetRow = typeof timesheet.$inferSelect;
 
-const monthBounds = (month: string) => {
+export const monthBounds = (month: string) => {
   const days = monthDays(month);
   return { first: days[0], last: days[days.length - 1] };
 };
 
 /** Contracts with at least one day in force in the month. */
-async function contractsInMonth(tx: Tx, month: string, ids?: string[]) {
+export async function contractsInMonth(tx: Tx, month: string, ids?: string[]) {
   const { first, last } = monthBounds(month);
   const rows = await tx
     .select({ c: contract, terminationDate: termination.terminationDate })
@@ -528,6 +529,8 @@ export async function validateTimesheet(actor: TimesheetActor, month: string, co
     const warnings = rows.flatMap((r) => r.warnings.map((w) => `${r.name} (marca ${r.employeeNo}): ${w}`));
     if (warnings.length && !confirm) return { ok: false, message: "Verificați înainte de validare:", warnings };
     await tx.update(timesheet).set({ status: "validated", validatedAt: new Date(), validatedByName: actor.audit.name }).where(eq(timesheet.id, sheet.id));
+    // The payroll month starts here (SPEC §6.14: "pontaj validat de HR").
+    await tx.insert(payrollMonth).values({ companyId: actor.companyId, month }).onConflictDoNothing();
     await recordAudit(tx, actor.audit, {
       companyId: actor.companyId,
       action: "timesheet.validated",

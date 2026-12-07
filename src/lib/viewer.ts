@@ -15,6 +15,7 @@ import {
 } from "./access";
 import type { AuditActor } from "./audit";
 import { auth } from "./auth";
+import { providerOfUser, providerServes } from "@/server/providers";
 
 export const ACTIVE_COMPANY_COOKIE = "hcm_company";
 
@@ -25,6 +26,8 @@ export type Viewer = {
   /** The viewer's person record in the active company (employee account), if linked. */
   personId: string | null;
   roles: Set<Role>;
+  /** The payroll provider the user works for (SPEC §2), if any. */
+  provider: { id: string; name: string } | null;
   needsSecondFactor: boolean;
 };
 
@@ -76,17 +79,20 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   }
   const isPlatformAdmin = Boolean(u.isPlatformAdmin);
   const twoFactorEnabled = Boolean(u.twoFactorEnabled);
+  const provider = await providerOfUser(u.id);
   return {
     user: { id: u.id, name: u.name, email: u.email, isPlatformAdmin, twoFactorEnabled },
     memberships,
     activeCompany,
     personId,
-    roles: effectiveRoles(isPlatformAdmin, activeCompany),
+    roles: effectiveRoles(isPlatformAdmin, activeCompany, Boolean(provider)),
+    provider,
     needsSecondFactor: mustSetUpSecondFactor({
       required: secondFactorRequired(),
       isPlatformAdmin,
       memberships,
       twoFactorEnabled,
+      isProvider: Boolean(provider),
     }),
   };
 });
@@ -114,6 +120,24 @@ export async function requireCompanyRole(roles: Role[]): Promise<Viewer & { comp
   const viewer = await requireViewer();
   if (!viewer.activeCompany || !hasAnyRole(new Set(viewer.activeCompany.roles), roles)) forbidden();
   return { ...viewer, companyId: viewer.activeCompany.companyId };
+}
+
+/**
+ * Payroll provider screens for one client company: the user must work for the
+ * provider that serves this company (checked on the server on every request).
+ */
+export async function requireProviderClient(companyId: string): Promise<Viewer & { provider: { id: string; name: string }; companyId: string }> {
+  const viewer = await requireViewer();
+  if (!viewer.provider || !/^[0-9a-f-]{36}$/i.test(companyId)) forbidden();
+  if (!(await providerServes(viewer.user.id, viewer.provider.id, companyId))) forbidden();
+  return { ...viewer, provider: viewer.provider, companyId };
+}
+
+/** Payroll provider screens without a company (the list of clients). */
+export async function requireProvider(): Promise<Viewer & { provider: { id: string; name: string } }> {
+  const viewer = await requireViewer();
+  if (!viewer.provider) forbidden();
+  return { ...viewer, provider: viewer.provider };
 }
 
 /** Who acts, for the leave services (src/server/leave.ts). */

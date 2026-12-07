@@ -8,6 +8,7 @@ import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
 import mammoth from "mammoth";
 import { withContext, type Tx } from "@/db/context";
 import {
+  documentRequest,
   company,
   contract,
   contractChange,
@@ -324,7 +325,7 @@ function addendumBlocks(changed: Set<ContractField>, v: Awaited<ReturnType<typeo
   return { blocks: out, count: n };
 }
 
-export type GenerationSource = { code: TemplateCode; contractId: string; addendumNo?: number; suspensionId?: string; terminationId?: string; leaveRequestId?: string };
+export type GenerationSource = { code: TemplateCode; contractId: string; addendumNo?: number; suspensionId?: string; terminationId?: string; leaveRequestId?: string; documentRequestId?: string };
 
 export type Prepared = {
   code: TemplateCode;
@@ -476,6 +477,19 @@ async function prepareIn(tx: Tx, companyId: string, src: GenerationSource): Prom
       data_inregistrare: "",
     });
     title = `Cerere ${r.typeName.charAt(0).toLowerCase()}${r.typeName.slice(1)} – ${fullName(p)}`;
+  }
+
+  if (src.documentRequestId) {
+    // Certificates asked for by the employee (SPEC §6.13): purpose from the request.
+    const [r] = await tx
+      .select()
+      .from(documentRequest)
+      .where(and(eq(documentRequest.id, src.documentRequestId), eq(documentRequest.contractId, c.id)));
+    if (!r) return null;
+    sourceKind = "document_request";
+    sourceId = r.id;
+    Object.assign(data, { scop_adeverinta: r.purpose ?? "", daca_detalii: false, nr_inregistrare: "", data_inregistrare: "", data_emitere: ro(today) });
+    title = `${tpl.title} – ${fullName(p)}`;
   }
 
   data = { ...partyValues(co, p, settings), ...data };
