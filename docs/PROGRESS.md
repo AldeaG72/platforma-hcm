@@ -79,7 +79,7 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 - **Decizia de primă:** generată din variabilele marcate, cu număr și dată introduse de HR (modelul `Decizie_prima.docx`).
 - Panoul HR arată starea pontajului pentru luna trecută și luna curentă.
 - Date fictive noi: ciclul turelor la depozit (12 h zi / 12 h noapte / 2 zile libere), tipurile de variabile și 5 variabile în luna curentă (prime, bonus, avans, poprire).
-- Teste: 239 teste unitare/integrare (inclusiv 18 pentru logica pontajului și 16 pentru servicii: generare, ture, scope manager, validare, corecturi, exporturi, variabile, import, decizie, izolare între firme) + teste în browser pentru fluxurile etapei 5. Toate trec.
+- Teste: 239 teste unitare/integrare (inclusiv 18 pentru logica pontajului și 16 pentru servicii: generare, ture, scope manager, validare, corecturi, exporturi, variabile, import, decizie, izolare între firme) + 41 teste în browser (7 noi pentru etapa 5). Toate trec.
 
 ## Decizii luate
 
