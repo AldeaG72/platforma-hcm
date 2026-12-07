@@ -1,0 +1,128 @@
+// Fictitious development data (SPEC §15.3). NEVER real people or companies.
+// Stage 1: platform administrator, two companies with HR users and structure.
+// Employees, contracts, leave, timesheets etc. are added by later stages.
+//
+// Usage: npm run db:seed   (wipes and re-creates the DEVELOPMENT database content)
+import { hashPassword } from "better-auth/crypto";
+import { config } from "dotenv";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import * as s from "../src/db/schema";
+import { withCuiControlDigit } from "../src/lib/validation/cui";
+
+config({ path: ".env.local", quiet: true });
+
+export const DEV_PASSWORD = "Parola-Test-2026";
+
+async function main() {
+  if (process.env.NODE_ENV === "production") throw new Error("The seed must never run in production.");
+  const url = process.env.DATABASE_OWNER_URL;
+  if (!url) throw new Error("DATABASE_OWNER_URL missing");
+  const pool = new Pool({ connectionString: url });
+  const db = drizzle(pool, { schema: s });
+
+  // Wipe (owner connection; the audit log trigger is suspended only for this).
+  const { rows } = await pool.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'");
+  await pool.query("alter table audit_log disable trigger user");
+  await pool.query(`truncate ${rows.map((r) => `"${r.tablename}"`).join(", ")} restart identity cascade`);
+  await pool.query("alter table audit_log enable trigger user");
+
+  const hash = await hashPassword(DEV_PASSWORD);
+  const mkUser = async (name: string, email: string, opts: { admin?: boolean; status?: "active" | "invited" } = {}) => {
+    const id = crypto.randomUUID();
+    const status = opts.status ?? "active";
+    await db.insert(s.user).values({ id, name, email, status, emailVerified: status === "active", isPlatformAdmin: opts.admin ?? false });
+    if (status === "active") {
+      await db.insert(s.account).values({ id: crypto.randomUUID(), accountId: id, providerId: "credential", userId: id, password: hash });
+    }
+    return id;
+  };
+
+  const adminId = await mkUser("Administrator Platformă", "admin@hcm.test", { admin: true });
+
+  const companies = [
+    {
+      data: {
+        name: "Alfa Distribuție SRL",
+        registeredOffice: "București, Sector 3, Str. Exemplului nr. 10",
+        tradeRegisterNo: "J40/1111/2015",
+        cui: withCuiControlDigit("4100001"),
+        legalRepName: "Andrei Ionescu",
+        legalRepTitle: "Administrator",
+        directorName: "Maria Constantinescu",
+        competentCourt: "Tribunalul București",
+      },
+      hr: [
+        ["Elena Popa", "hr@alfa.test"],
+        ["Radu Marinescu", "radu.hr@alfa.test"],
+      ],
+      workPoints: [
+        ["Sediu central", "București, Sector 3, Str. Exemplului nr. 10"],
+        ["Depozit Ploiești", "Ploiești, Str. Depozitelor nr. 5"],
+      ],
+      departments: {
+        Vânzări: ["Vânzări B2B", "Vânzări retail"],
+        Logistică: ["Depozit", "Transport"],
+        "Financiar-Contabilitate": ["Contabilitate"],
+        "Resurse Umane": ["HR"],
+      } as Record<string, string[]>,
+      costCenters: [
+        ["CC100", "Administrație"],
+        ["CC200", "Vânzări"],
+        ["CC300", "Logistică"],
+      ],
+    },
+    {
+      data: {
+        name: "Beta Servicii IT SRL",
+        registeredOffice: "Cluj-Napoca, Str. Fictivă nr. 7",
+        tradeRegisterNo: "J12/2222/2019",
+        cui: withCuiControlDigit("4200002"),
+        legalRepName: "Ioana Dumitrescu",
+        legalRepTitle: "Director general",
+        directorName: "Ioana Dumitrescu",
+        competentCourt: "Tribunalul Cluj",
+      },
+      hr: [["Cristina Vasile", "hr@beta.test"]],
+      workPoints: [["Birou Cluj", "Cluj-Napoca, Str. Fictivă nr. 7"]],
+      departments: { Dezvoltare: ["Backend", "Frontend"], Suport: ["Suport clienți"] } as Record<string, string[]>,
+      costCenters: [["IT01", "Dezvoltare"]],
+    },
+  ];
+
+  for (const c of companies) {
+    const [company] = await db.insert(s.company).values(c.data).returning();
+    for (const [name, email] of c.hr) {
+      const id = await mkUser(name, email);
+      await db.insert(s.companyUserRole).values({ companyId: company.id, userId: id, role: "hr" });
+    }
+    for (const [name, address] of c.workPoints) await db.insert(s.workPoint).values({ companyId: company.id, name, address });
+    for (const [dept, teams] of Object.entries(c.departments)) {
+      const [d] = await db.insert(s.department).values({ companyId: company.id, name: dept }).returning();
+      for (const t of teams) await db.insert(s.team).values({ companyId: company.id, departmentId: d.id, name: t });
+    }
+    for (const [code, name] of c.costCenters) await db.insert(s.costCenter).values({ companyId: company.id, code, name });
+    await db.insert(s.auditLog).values({
+      companyId: company.id,
+      actorUserId: adminId,
+      actorName: "Administrator Platformă",
+      action: "company.created",
+      entityType: "company",
+      entityId: company.id,
+      summary: `Firmă creată (date de test): ${company.name}`,
+    });
+  }
+
+  await pool.end();
+  console.log("Seed complete (fictitious data).");
+  console.log(`  Platform admin : admin@hcm.test`);
+  console.log(`  HR Alfa        : hr@alfa.test, radu.hr@alfa.test`);
+  console.log(`  HR Beta        : hr@beta.test`);
+  console.log(`  Password (all) : ${DEV_PASSWORD}`);
+  console.log("  At first sign-in each of them sets up the second factor (authenticator app).");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

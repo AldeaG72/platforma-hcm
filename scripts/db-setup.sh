@@ -18,10 +18,10 @@ BEGIN
 END $$;
 SQL
 
-for db in hcm_dev hcm_test; do
+for db in hcm_dev hcm_test hcm_e2e; do
   if ! psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'" | grep -q 1; then
     psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db OWNER hcm_owner"
   fi
   psql -v ON_ERROR_STOP=1 -d "$db" -c "GRANT CONNECT ON DATABASE $db TO hcm_app; GRANT USAGE ON SCHEMA public TO hcm_app;"
 done
-echo "OK: databases hcm_dev and hcm_test are ready."
+echo "OK: databases hcm_dev, hcm_test and hcm_e2e are ready."

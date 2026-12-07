@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Cache Components is intentionally OFF: every screen shows personal data of
+  // the signed-in user's company, so pages are rendered per request and never
+  // cached (GDPR – see docs/PROGRESS.md, "Decizii luate").
+  cacheComponents: false,
+  experimental: {
+    // Enables forbidden() → 403 page when a role is missing.
+    authInterrupts: true,
+  },
+  poweredByHeader: false,
+  serverExternalPackages: ["pg"],
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +18,19 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
   },
 };
 
