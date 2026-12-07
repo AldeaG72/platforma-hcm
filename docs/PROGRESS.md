@@ -4,8 +4,9 @@
 
 ## Stare curentă
 
-**Etapa 1 — Fundație: FINALIZATĂ (în așteptarea testării de către product owner).**
-Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, probă, istoric cu dată de aplicare, dosar documente, import Excel, organigramă ierarhică). Înainte de a începe: plan scurt, confirmat de product owner.
+**Etapa 1 — Fundație: FINALIZATĂ.**
+**Etapa 2 — Personal: FINALIZATĂ** (product owner-ul a cerut continuarea fără confirmare intermediară, cu raportare la final).
+Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte adiționale, registre, suspendare/încetare/reangajare, nota de lichidare).
 
 ## Sesiuni
 
@@ -24,6 +25,20 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
   - Date fictive (`npm run db:seed`): administrator, 2 firme, 3 utilizatori HR, structură.
 - **Teste:** 100 de teste de logică și integrare (inclusiv 37 de teste de izolare între firme) + 15 teste end-to-end în browser, pe desktop și pe telefon. Toate trec.
 
+### 2026-12-07 — Sesiunea 2 (etapa 2)
+- Model nou: `person`, `contract`, `contract_change`, `dependent`, `employee_document`, `document_category`, `work_schedule`, `import_batch` — toate cu RLS pe firmă + trigger care refuză legarea de date din altă firmă (`drizzle/0003_personnel_rls.sql`). Funcție SQL `subordinate_person_ids()` pentru vizibilitatea recursivă a managerilor (folosită din etapa 4).
+- Validări: CNP (structură, dată, județ, cifră de control; data nașterii și genul extrase automat), IBAN (mod 97; banca dedusă din cod), cod COR (6 cifre), preavize, CO minim 20 zile.
+- Perioada de probă calculată automat (maximul legal, zile calendaristice sau lucrătoare, cu sărbătorile firmei); HR poate pune mai puțin, nu mai mult.
+- Fișa angajatului cu taburile Identitate · Contract · Organizare · Program · Concedii · Documente · Istoric + selector pe contract (cumul de funcții, reangajare).
+- Modificarea contractului cu **dată de aplicare**: valoare veche → nouă, **numerotare AA automată pe contract**, aceeași dată = același act; modificări viitoare „programate” și aplicate automat la dată; avertizare dacă data e azi/în trecut; anulare modificare programată.
+- Dosar: încărcare PDF/JPG/PNG/DOCX (max. 10 MB, tipul verificat din conținut), stocare privată cu nume aleatorii, descărcare doar cu **link semnat valabil 5 minute**, legat de utilizator + verificare sesiune și rol HR.
+- Import Excel (model descărcabil cu liste derulante și rând exemplu; foi Angajați, Contracte, Persoane în întreținere), **verificare înainte de salvare** (erori pe foaie/rând, ce s-ar suprascrie, cercuri în ierarhie), salvare totul-sau-nimic; export în aceeași structură.
+- Organigramă: vederi ierarhică / departamente și echipe / puncte de lucru / centre de cost, căutare, număr de oameni pe ramură, fișă scurtă, tipărire/PDF.
+- Setări: tab nou „Programe de lucru” (fix / ture / individual). Panou HR: angajați activi + expirări în 60 de zile.
+- CNP și IBAN apar mascate în jurnal (•••1234).
+- Date fictive: Alfa – 27 de persoane (5 departamente, 2 niveluri de manageri, 2 străini, un cumul de funcții, un reangajat, istoric AA, o modificare programată, persoane în întreținere, un document); Beta – 3 persoane.
+- Teste: 134 teste unitare/integrare (inclusiv izolare între firme pentru toate datele noi) + 22 teste în browser. Toate trec.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -38,6 +53,11 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
 | Mesajul „cont dezactivat” apare doar la parolă corectă | Cine nu are parola nu află nimic despre cont. |
 | Rolurile stocate: `hr`, `employee`; „manager” se va deduce din ierarhie (etapa 2) | Conform SPEC §2.2. |
 | Furnizorul payroll (tabele, cont, acces pe clienți) se construiește în **etapa 6** | Rolul există deja în model și în meniuri. |
+| Managerul este o **persoană** (nu un contract); ierarhia se construiește din contractele active | SPEC §2.2; un om cu două contracte poate avea doi manageri. |
+| Câmpurile care cer act adițional: salariu, funcție/COR/tip, normă/ore, program, punct de lucru, mod de lucru, durată/final/temei, zile CO, preavize, tichet. Departament, echipă, centru de cost, manager: doar istoric, **fără AA** | Nu sunt clauze ale CIM. **De confirmat de product owner.** |
+| Modificările programate se aplică la deschiderea ecranelor de personal (fără proces separat) | Simplu și suficient acum; la găzduire se poate adăuga un job zilnic. |
+| Fișierele se păstrează pe disc privat (`STORAGE_DIR`); la găzduire se mută într-un serviciu de stocare criptat din UE | Același cod, altă destinație. |
+| Datele importate peste un contract existent sunt **corecturi** (jurnalizate), nu modificări cu AA | Modificările cu dată de aplicare se vor importa prin foaia „Modificări” (etapa 3). |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -45,6 +65,8 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
 - `invitation` (hash-ul tokenului, expirare, folosit / revocat), `login_throttle` (încercări greșite), `dev_email` (căsuța de test).
 - `holiday_override` (corecții de calendar pe firmă: zi adăugată / sărbătoare scoasă, cu motiv).
 - `audit_log`: firmă, cine, acțiune, entitate, rezumat, modificări `{câmp: {old, new}}`, IP, browser.
+- Etapa 2: `person.work_email/work_phone` (contact de serviciu, vizibil în organigramă), `person.user_id` (contul de angajat, etapa 4), `work_schedule`, `document_category.is_sensitive` (ascunse managerilor), `contract_change.status` (programată/aplicată) + `addendum_no`, `import_batch` (fișierul verificat, valabil o oră).
+- Amânate: sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
 1. **Trimitere greșită:** §6.1 pct. 5 trimite la „6.20” pentru exportul complet; corect e §6.21. Am presupus 6.21.
@@ -54,7 +76,8 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
 ## Întrebări deschise (pentru product owner)
 - **Cine semnează „Se aprobă”** pe cereri? Cererea CO folosește `{{reprezentant_nume}}`; celelalte cereri de concediu folosesc `{{director_nume}}` + `{{manager_nume}}`.
 - **Confirmare 2FA obligatoriu** pentru HR și administrator (implementat așa).
-- **Perioada de probă la CIM determinat:** ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere); conducere cu durată ≤ 6 luni → pragurile de la execuție. Necesar la etapa 2.
+- **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
+- **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Găzduirea unei versiuni de test online** (ex. Vercel regiunea Frankfurt + Supabase Frankfurt), ca product owner-ul să testeze fără instalare locală.
 - Din SPEC §14: notificări, regula de rotunjire CO, numerele de pornire ale registrelor, băncile, furnizorul SMS, lista rudelor, accesul administratorului în producție.
 
@@ -64,7 +87,7 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
 - [x] Limitarea încercărilor de autentificare
 - [x] 2FA pentru HR și administrator
 - [x] Jurnal de acces
-- [ ] Fișiere private cu URL-uri semnate (etapa 2, la dosarul angajatului)
+- [x] Fișiere private cu URL-uri semnate (dosarul angajatului)
 - [ ] Criptare la stocare (configurare la găzduire) și HTTPS
 - [ ] Backup automat
 - [ ] Furnizor SMTP real pentru emailuri
@@ -73,4 +96,4 @@ Urmează: **Etapa 2 — Personal** (persoană/contract, fișa angajatului, CNP, 
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 2 — Personal, după testarea etapei 1 de către product owner.
+Etapa 3 — Documente: motor de modele (.docx cu `{{câmpuri}}`, bucle, condiții), `docs/TEMPLATE_FIELDS.md`, contract + acte adiționale compuse din blocurile modificărilor, evidența documentelor generate și a copiilor semnate, registre, suspendare/încetare/reangajare, nota de lichidare, foile Modificări/Suspendări/Încetări în import.

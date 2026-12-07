@@ -162,10 +162,12 @@ export const contractInput = z
 
 export type ContractInput = z.output<typeof contractInput>;
 
-/** Change of an existing contract: same fields, plus the date it applies from and a reason. */
+/** Change of an existing contract: the changeable fields, plus the date it applies from and a reason. */
+const { number: _n, signedOn: _s, employeeNo: _e, startDate: _st, ...changeableShape } = contractShape;
+void [_n, _s, _e, _st];
 export const contractChangeInput = z
   .object({
-    ...contractShape,
+    ...changeableShape,
     effectiveDate: required(dateField(), "Data aplicării este obligatorie."),
     reason: optional(text(300)),
   })

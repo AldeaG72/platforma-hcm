@@ -59,6 +59,8 @@ La prima autentificare, fiecare cont configurează **verificarea în doi pași**
 
 **Emailurile** (invitații, resetarea parolei) nu se trimit în dezvoltare. Apar în căsuța de test: http://localhost:3000/dev/emails
 
+**Angajați fictivi:** Alfa Distribuție are 27 de persoane (5 departamente, doi niveluri de manageri, doi străini, un cumul de funcții – Voicu Andreea, un reangajat – Toma Valentin, o mărire de salariu programată – Dobre Alina). Beta Servicii IT are 3 persoane. Documentele încărcate se păstrează privat în folderul `storage/` (setarea `STORAGE_DIR`), care nu intră în Git.
+
 `npm run db:seed` readuce baza de dezvoltare la datele de test inițiale (șterge tot ce ați adăugat).
 
 ## Teste
@@ -80,10 +82,10 @@ Rulează fluxurile principale într-un browser real, pe baza de date separată `
 | Folder | Conținut |
 |---|---|
 | `src/app` | ecranele (Next.js App Router) și acțiunile de server |
-| `src/server` | logica de business pe server (firme, structură, sărbători, utilizatori) |
-| `src/lib` | autentificare, roluri, jurnal, validări, calcule (sărbători, CUI, parole) |
+| `src/server` | logica de business pe server (firme, structură, sărbători, utilizatori, personal, dosar, import Excel) |
+| `src/lib` | autentificare, roluri, jurnal, validări (CUI, CNP, IBAN), calcule (sărbători, zile lucrătoare, perioadă de probă, ierarhie) |
 | `src/db` | schema bazei de date și contextul de izolare pe firmă |
-| `drizzle` | migrațiile SQL, inclusiv politicile Row Level Security (`0001_rls.sql`) |
+| `drizzle` | migrațiile SQL, inclusiv politicile Row Level Security (`0001_rls.sql`, `0003_personnel_rls.sql`) |
 | `templates` | modelele de documente Word |
 | `tests` | teste de integrare (bază de date) și end-to-end (browser) |
 
@@ -91,6 +93,7 @@ Rulează fluxurile principale într-un browser real, pe baza de date separată `
 
 - Orice acces la datele unei firme trece prin `withContext({ companyId }, …)` (`src/db/context.ts`). Baza de date (Row Level Security) ascunde automat rândurile altor firme.
 - Aplicația se conectează cu rolul `hcm_app`, care nu poate ocoli politicile. Migrațiile și seed-ul folosesc rolul `hcm_owner`.
-- **Orice tabel nou cu date de firmă** primește `company_id` și o politică RLS într-o migrație, plus un test în `tests/integration/tenant-isolation.test.ts`.
+- **Orice tabel nou cu date de firmă** primește `company_id` și o politică RLS într-o migrație, plus un test de izolare (`tests/integration/tenant-isolation.test.ts`, `tests/integration/personnel.test.ts`).
+- Fișierele angajaților nu sunt niciodată publice: se servesc doar prin `/api/files/[id]` cu link semnat (5 minute) și sesiune HR a aceleiași firme.
 - Fiecare pagină și acțiune verifică pe server utilizatorul și rolul (`requireCompanyRole`, `requirePlatformAdmin` din `src/lib/viewer.ts`).
 - Modificările de date se scriu în jurnal cu `recordAudit` (valoare veche → nouă). Jurnalul nu poate fi modificat, nici din aplicație, nici de proprietarul bazei de date.

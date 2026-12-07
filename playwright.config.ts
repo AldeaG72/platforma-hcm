@@ -7,6 +7,7 @@ const E2E_DB = "hcm_e2e";
 const env = {
   DATABASE_URL: `postgres://hcm_app:hcm_app_dev@localhost:5432/${E2E_DB}`,
   DATABASE_OWNER_URL: `postgres://hcm_owner:hcm_owner_dev@localhost:5432/${E2E_DB}`,
+  STORAGE_DIR: "./test-results/e2e-storage",
   BETTER_AUTH_URL: `http://localhost:${PORT}`,
   SMTP_URL: "",
   NODE_ENV: "production",

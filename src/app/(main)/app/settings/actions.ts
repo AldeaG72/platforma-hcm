@@ -5,6 +5,7 @@ import { formValues, fromZodError, type FormState } from "@/lib/form";
 import { auditActor, requireCompanyRole } from "@/lib/viewer";
 import { companyInput, DuplicateError, updateCompany } from "@/server/companies";
 import { addHolidayOverride, deleteHolidayOverride } from "@/server/holidays";
+import { createSchedule, setScheduleActive } from "@/server/personnel";
 import {
   createStructureItem,
   setStructureItemActive,
@@ -66,4 +67,18 @@ export async function deleteHolidayOverrideAction(id: string) {
   const viewer = await requireCompanyRole(["hr"]);
   await deleteHolidayOverride(await auditActor(viewer), viewer.companyId, id);
   revalidatePath("/app/settings/holidays");
+}
+
+export async function createScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const viewer = await requireCompanyRole(["hr"]);
+  const result = await createSchedule(await auditActor(viewer), viewer.companyId, Object.fromEntries(formData));
+  if (!result.ok) return { ok: false, fieldErrors: result.fieldErrors, values: formValues(formData) };
+  revalidatePath("/app/settings/schedules");
+  return { ok: true, message: "Programul a fost adăugat." };
+}
+
+export async function setScheduleActiveAction(id: string, isActive: boolean) {
+  const viewer = await requireCompanyRole(["hr"]);
+  await setScheduleActive(await auditActor(viewer), viewer.companyId, id, isActive);
+  revalidatePath("/app/settings/schedules");
 }

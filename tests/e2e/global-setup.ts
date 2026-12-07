@@ -6,6 +6,7 @@ export default function globalSetup() {
     ...process.env,
     DATABASE_URL: e2eEnv.DATABASE_URL,
     DATABASE_OWNER_URL: e2eEnv.DATABASE_OWNER_URL,
+    STORAGE_DIR: e2eEnv.STORAGE_DIR,
     NODE_ENV: "development",
   } as NodeJS.ProcessEnv;
   execSync("npx tsx scripts/migrate.ts", { env, stdio: "inherit" });

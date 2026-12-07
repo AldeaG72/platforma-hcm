@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/app/settings", label: "Date firmă" },
   { href: "/app/settings/structure", label: "Structură" },
+  { href: "/app/settings/schedules", label: "Programe de lucru" },
   { href: "/app/settings/holidays", label: "Sărbători legale" },
 ];
 

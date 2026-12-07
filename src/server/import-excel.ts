@@ -542,7 +542,8 @@ export async function applyImport(actor: AuditActor, companyId: string, batchId:
       const data = { ...c.data, managerPersonId };
       if (c.existingId) {
         if (c.overwrites.length || managerPersonId !== null) {
-          const { probationDays: _p, ...rest } = data as Record<string, unknown>;
+          const rest = { ...(data as Record<string, unknown>) };
+          delete rest.probationDays;
           await tx
             .update(contract)
             .set({ ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? null])), updatedAt: new Date() })

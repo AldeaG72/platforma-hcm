@@ -173,7 +173,8 @@ async function contractValues(tx: Tx, companyId: string, personId: string, c: Co
   const days = c.probationDays ?? rule.maxDays;
   if (days > rule.maxDays) throw new InputError({ probationDays: [`Depășește maximul legal. ${rule.label}`] });
   const isHoliday = await holidayCheckFor(tx);
-  const { probationDays: _ignored, ...rest } = c;
+  const rest: Partial<ContractInput> = { ...c };
+  delete rest.probationDays;
   return {
     ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? null])),
     companyId,
@@ -409,6 +410,7 @@ export async function changeContract(
       if (!current) throw new InputError({ _form: ["Contractul nu există."] });
       if (current.status === "terminated") throw new InputError({ _form: ["Contractul este încetat și nu mai poate fi modificat."] });
       if (input.effectiveDate < current.startDate) throw new InputError({ effectiveDate: ["Data aplicării nu poate fi înainte de începerea contractului."] });
+      if (input.endDate && input.endDate < current.startDate) throw new InputError({ endDate: ["Data de final nu poate fi înainte de data începerii."] });
 
       const diffs: { field: ContractField; oldValue: string | null; newValue: string | null }[] = [];
       for (const field of CONTRACT_FIELD_KEYS) {
@@ -419,7 +421,6 @@ export async function changeContract(
       if (!diffs.length) throw new InputError({ _form: ["Nu ați modificat nimic."] });
 
       const errors = await checkReferences(tx, input, current.personId, contractId);
-      delete errors.employeeNo; // marca is not changed here
       if (Object.keys(errors).length) throw new InputError(errors);
 
       const pending = await tx
@@ -625,3 +626,43 @@ export async function upcomingExpiries(companyId: string, today = todayIso(), ho
     return items.sort((a, b) => a.date.localeCompare(b.date));
   });
 }
+
+/** People for the org chart (SPEC §6.18): only work-related fields, no private data. */
+export async function orgChartPeople(companyId: string) {
+  await applyDueChanges(companyId);
+  return withContext({ companyId }, async (tx) => {
+    const rows = await tx
+      .select({
+        personId: person.id,
+        lastName: person.lastName,
+        firstName: person.firstName,
+        workEmail: person.workEmail,
+        workPhone: person.workPhone,
+        jobTitle: contract.jobTitle,
+        employeeNo: contract.employeeNo,
+        startDate: contract.startDate,
+        managerPersonId: contract.managerPersonId,
+        department: department.name,
+        team: team.name,
+        workPoint: workPoint.name,
+        costCenter: costCenter.code,
+      })
+      .from(contract)
+      .innerJoin(person, eq(person.id, contract.personId))
+      .leftJoin(department, eq(department.id, contract.departmentId))
+      .leftJoin(team, eq(team.id, contract.teamId))
+      .leftJoin(workPoint, eq(workPoint.id, contract.workPointId))
+      .leftJoin(costCenter, eq(costCenter.id, contract.costCenterId))
+      .where(ne(contract.status, "terminated"))
+      .orderBy(asc(contract.startDate));
+    // One card per person (first active contract); other contracts are listed on it.
+    const byPerson = new Map<string, (typeof rows)[number] & { name: string; otherJobs: string[] }>();
+    for (const r of rows) {
+      const existing = byPerson.get(r.personId);
+      if (existing) existing.otherJobs.push(r.jobTitle);
+      else byPerson.set(r.personId, { ...r, name: fullName(r), otherJobs: [] });
+    }
+    return [...byPerson.values()];
+  });
+}
+export type OrgPerson = Awaited<ReturnType<typeof orgChartPeople>>[number];

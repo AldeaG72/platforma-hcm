@@ -257,7 +257,7 @@ describe("employee documents", () => {
 describe("Excel import", () => {
   async function fill(rows: { persons?: Record<string, unknown>[]; contracts?: Record<string, unknown>[]; dependents?: Record<string, unknown>[] }) {
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await buildWorkbook(companyId, { withData: false }));
+    await wb.xlsx.load((await buildWorkbook(companyId, { withData: false })) as never);
     const put = (sheet: string, data: Record<string, unknown>[] = []) => {
       const ws = wb.getWorksheet(sheet)!;
       const headers = (ws.getRow(1).values as string[]).slice(1);

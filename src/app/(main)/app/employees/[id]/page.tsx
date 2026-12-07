@@ -1,0 +1,431 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { FileText, Plus } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
+import { PageHeader } from "@/components/page-header";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatRo } from "@/lib/dates";
+import {
+  CONTRACT_FIELDS,
+  CONTRACT_STATUS_LABELS,
+  DURATION_LABELS,
+  enumLabel,
+  formatMoney,
+  FUNCTION_TYPE_LABELS,
+  fullName,
+  GENDER_LABELS,
+  NORM_LABELS,
+  SCHEDULE_KIND_LABELS,
+  WORK_MODE_LABELS,
+  type ContractField,
+} from "@/lib/personnel-labels";
+import { PROBATION_UNIT_LABELS } from "@/lib/probation";
+import { cn } from "@/lib/utils";
+import { requireCompanyRole } from "@/lib/viewer";
+import { signedFileUrl } from "@/server/documents";
+import { getEmployee, getLookups, todayIso } from "@/server/personnel";
+import { cancelChangeAction, deleteDocumentAction, removeDependentAction } from "../actions";
+import { ChangeContractForm, PersonForm } from "../forms";
+import { contractOptions } from "../options";
+import { DependentForm, UploadForm } from "./profile-forms";
+
+const TABS = [
+  { key: "identity", label: "Identitate" },
+  { key: "contract", label: "Contract" },
+  { key: "organisation", label: "Organizare" },
+  { key: "schedule", label: "Program" },
+  { key: "leave", label: "Concedii" },
+  { key: "documents", label: "Documente" },
+  { key: "history", label: "Istoric" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+const d = (v: string | null | undefined) => (v ? formatRo(v) : "—");
+
+function Facts({ items }: { items: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="font-medium">{value ?? "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default async function EmployeePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const viewer = await requireCompanyRole(["hr"]);
+  const { id } = await params;
+  const sp = await searchParams;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const [employee, lookups] = await Promise.all([getEmployee(viewer.companyId, id), getLookups(viewer.companyId)]);
+  if (!employee) notFound();
+  const { person: p, contracts, changes, dependents, documents, managers, directReports } = employee;
+  const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : "identity";
+  const contract = contracts.find((c) => c.id === sp.c) ?? contracts.find((c) => c.status !== "terminated") ?? contracts[0];
+  const today = todayIso();
+
+  const names: Record<string, Map<string, string>> = {
+    departmentId: new Map(lookups.departments.map((x) => [x.id, x.name])),
+    teamId: new Map(lookups.teams.map((x) => [x.id, x.name])),
+    workPointId: new Map(lookups.workPoints.map((x) => [x.id, x.name])),
+    costCenterId: new Map(lookups.costCenters.map((x) => [x.id, `${x.code} – ${x.name}`])),
+    workScheduleId: new Map(lookups.schedules.map((x) => [x.id, x.name])),
+    managerPersonId: new Map([...lookups.managers.map((m) => [m.id, m.name] as const), ...managers.map((m) => [m.id, fullName(m)] as const)]),
+  };
+  const show = (field: string, value: string | number | null) => {
+    if (value === null || value === undefined || value === "") return "—";
+    if (names[field]) return names[field].get(String(value)) ?? "—";
+    if (field === "baseSalary" || field === "mealTicketValue") return formatMoney(value);
+    if (field === "endDate") return formatRo(String(value));
+    return enumLabel(field, String(value)) ?? "—";
+  };
+  const base = `/app/employees/${id}`;
+  const tabHref = (t: string) => `${base}?tab=${t}${contract ? `&c=${contract.id}` : ""}`;
+
+  return (
+    <div className="max-w-6xl">
+      <PageHeader
+        title={fullName(p)}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {contracts.map((c) => (
+              <Badge key={c.id} variant={c.status === "active" ? "success" : c.status === "suspended" ? "warning" : "secondary"}>
+                Marca {c.employeeNo} · {c.jobTitle} · {CONTRACT_STATUS_LABELS[c.status]}
+              </Badge>
+            ))}
+          </span>
+        }
+        actions={
+          <Link href={`${base}/contracts/new`} className={buttonVariants({ variant: "outline" })}>
+            <Plus className="size-4" /> Contract nou
+          </Link>
+        }
+      />
+      {sp.created ? <Alert variant="success" className="mb-4">Angajatul a fost salvat.</Alert> : null}
+
+      <nav className="mb-6 flex gap-1 overflow-x-auto border-b" aria-label="Fișa angajatului">
+        {TABS.map((t) => (
+          <Link
+            key={t.key}
+            href={tabHref(t.key)}
+            aria-current={tab === t.key ? "page" : undefined}
+            className={cn("-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground", tab === t.key && "border-primary font-medium text-primary")}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+
+      {contracts.length > 1 && ["contract", "organisation", "schedule", "leave", "history"].includes(tab) ? (
+        <div className="mb-4 flex flex-wrap gap-2" aria-label="Contracte">
+          {contracts.map((c) => (
+            <Link key={c.id} href={`${base}?tab=${tab}&c=${c.id}`} className={buttonVariants({ variant: c.id === contract?.id ? "default" : "outline", size: "sm" })}>
+              Contract marca {c.employeeNo}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
+      {tab === "identity" ? (
+        <div className="grid gap-6">
+          <PersonForm personId={id} defaults={p as unknown as Record<string, string | null>} />
+          <Card>
+            <CardHeader>
+              <CardTitle>Persoane în întreținere</CardTitle>
+              <CardDescription>Folosite de furnizorul de salarizare la deduceri.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              {dependents.length ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nume</TableHead>
+                      <TableHead>Relație</TableHead>
+                      <TableHead className="hidden sm:table-cell">Perioadă</TableHead>
+                      <TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {dependents.map((x) => (
+                      <TableRow key={x.id}>
+                        <TableCell>{x.name}</TableCell>
+                        <TableCell>{x.relation}</TableCell>
+                        <TableCell className="hidden sm:table-cell">
+                          {d(x.fromDate)} – {x.toDate ? d(x.toDate) : "prezent"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <ActionButton action={removeDependentAction.bind(null, id, x.id)} confirm={`Ștergeți ${x.name} din lista persoanelor în întreținere?`}>
+                            Șterge
+                          </ActionButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nu sunt persoane în întreținere.</p>
+              )}
+              <DependentForm personId={id} />
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {!contract && tab !== "identity" && tab !== "documents" ? <Alert>Persoana nu are încă un contract.</Alert> : null}
+
+      {tab === "contract" && contract ? (
+        <div className="grid gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                Contract nr. {contract.number} din {d(contract.signedOn)}
+              </CardTitle>
+              <CardDescription>
+                Marca {contract.employeeNo} · {CONTRACT_STATUS_LABELS[contract.status]}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Facts
+                items={[
+                  ["Data începerii", d(contract.startDate)],
+                  ["Durata", DURATION_LABELS[contract.durationType]],
+                  ...(contract.durationType === "fixed" ? ([["Data de final", d(contract.endDate)], ["Temei", contract.fixedTermReason]] as [string, React.ReactNode][]) : []),
+                  ["Funcție", `${contract.jobTitle} (COR ${contract.corCode})`],
+                  ["Tip funcție", FUNCTION_TYPE_LABELS[contract.functionType]],
+                  ["Salariu de bază brut", formatMoney(contract.baseSalary)],
+                  ["Tichet de masă", formatMoney(contract.mealTicketValue)],
+                  ["Zile CO pe an", contract.annualLeaveDays],
+                  ["Preaviz demisie / concediere", `${contract.noticeResignationDays} / ${contract.noticeDismissalDays} zile lucrătoare`],
+                  [
+                    "Perioadă de probă",
+                    contract.probationDays
+                      ? `${contract.probationDays} ${PROBATION_UNIT_LABELS[contract.probationUnit]}, până la ${d(contract.probationEndDate)}${contract.probationEndDate && contract.probationEndDate >= today ? " (în desfășurare)" : ""}`
+                      : "Fără probă",
+                  ],
+                ]}
+              />
+            </CardContent>
+          </Card>
+          {contract.status !== "terminated" ? (
+            <details className="group rounded-lg border p-4" open={Boolean(sp.edit)}>
+              <summary className="cursor-pointer font-medium">Modifică contractul (cu dată de aplicare)</summary>
+              <div className="mt-4">
+                <ChangeContractForm
+                  personId={id}
+                  contractId={contract.id}
+                  options={contractOptions(lookups, { excludePersonId: id, keep: [contract.departmentId, contract.teamId, contract.workPointId, contract.costCenterId, contract.workScheduleId] })}
+                  defaults={contract as unknown as Record<string, string | number | null>}
+                />
+              </div>
+            </details>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            Suspendarea, încetarea și generarea contractului / actelor adiționale din modele vin în etapa 3.
+          </p>
+        </div>
+      ) : null}
+
+      {tab === "organisation" && contract ? (
+        <div className="grid gap-6">
+          <Card>
+            <CardContent className="pt-6">
+              <Facts
+                items={[
+                  ["Departament", show("departmentId", contract.departmentId)],
+                  ["Echipă", show("teamId", contract.teamId)],
+                  ["Centru de cost", show("costCenterId", contract.costCenterId)],
+                  ["Punct de lucru", show("workPointId", contract.workPointId)],
+                  [
+                    "Manager",
+                    contract.managerPersonId ? (
+                      <Link href={`/app/employees/${contract.managerPersonId}`} className="underline">
+                        {show("managerPersonId", contract.managerPersonId)}
+                      </Link>
+                    ) : (
+                      "— (cererile merg direct la HR)"
+                    ),
+                  ],
+                  ["Email / telefon de serviciu", [p.workEmail, p.workPhone].filter(Boolean).join(" · ") || "—"],
+                ]}
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Subordonați direcți</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {directReports.length ? (
+                <ul className="grid gap-1 text-sm">
+                  {directReports.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/app/employees/${r.id}`} className="hover:underline">
+                        {fullName(r)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Nu are subordonați.</p>
+              )}
+              <Link href="/app/org-chart" className="mt-3 inline-block text-sm underline">
+                Vezi organigrama
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "schedule" && contract ? (
+        <Card>
+          <CardContent className="pt-6">
+            <Facts
+              items={[
+                ["Normă", `${NORM_LABELS[contract.normType]} (${contract.hoursPerDay} ore/zi)`],
+                ["Program de lucru", show("workScheduleId", contract.workScheduleId)],
+                ["Tip program", (() => {
+                  const s = lookups.schedules.find((x) => x.id === contract.workScheduleId);
+                  return s ? SCHEDULE_KIND_LABELS[s.kind] : "—";
+                })()],
+                ["Mod de lucru", WORK_MODE_LABELS[contract.workMode]],
+              ]}
+            />
+            <p className="mt-4 text-xs text-muted-foreground">Pontajul și condica după programul fiecăruia vin în etapa 5.</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === "leave" && contract ? (
+        <Card>
+          <CardContent className="pt-6 text-sm">
+            <Facts items={[["Zile CO pe an (din contract)", contract.annualLeaveDays]]} />
+            <p className="mt-4 text-xs text-muted-foreground">Soldurile, cererile și istoricul concediilor vin în etapa 4.</p>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === "documents" ? (
+        <div className="grid gap-6">
+          <UploadForm personId={id} categories={lookups.categories.filter((c) => c.isActive).map((c) => ({ value: c.id, label: c.name }))} />
+          {documents.length ? (
+            <Card>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Document</TableHead>
+                    <TableHead>Categorie</TableHead>
+                    <TableHead className="hidden md:table-cell">Expiră</TableHead>
+                    <TableHead className="hidden md:table-cell">Încărcat</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {documents.map((doc) => (
+                    <TableRow key={doc.id}>
+                      <TableCell>
+                        <a href={`${signedFileUrl(doc.id, viewer.user.id)}&view=1`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-medium hover:underline">
+                          <FileText className="size-4 shrink-0" /> {doc.title}
+                        </a>
+                        <div className="text-xs text-muted-foreground">
+                          {doc.fileName} · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+                        </div>
+                      </TableCell>
+                      <TableCell>{doc.categoryName}</TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        {doc.expiresOn ? <span className={cn(doc.expiresOn < today && "text-destructive")}>{d(doc.expiresOn)}</span> : "—"}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        {formatRo(doc.createdAt.toISOString().slice(0, 10))}, {doc.uploadedByName}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <ActionButton action={deleteDocumentAction.bind(null, id, doc.id)} confirm={`Ștergeți definitiv „${doc.title}” din dosar?`} variant="ghost">
+                          Șterge
+                        </ActionButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          ) : (
+            <p className="text-sm text-muted-foreground">Dosarul este gol.</p>
+          )}
+          <p className="text-xs text-muted-foreground">Linkurile către documente sunt valabile 5 minute; reîncărcați pagina dacă a expirat unul.</p>
+        </div>
+      ) : null}
+
+      {tab === "history" && contract ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Istoric modificări – contract marca {contract.employeeNo}</CardTitle>
+            <CardDescription>Angajat din {d(contract.startDate)}. Modificările programate se aplică automat la data lor.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {changes.filter((c) => c.contractId === contract.id).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nicio modificare de la încheierea contractului.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data aplicării</TableHead>
+                    <TableHead>Modificare</TableHead>
+                    <TableHead className="hidden sm:table-cell">Act adițional</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {changes
+                    .filter((c) => c.contractId === contract.id)
+                    .map((ch) => {
+                      const label = CONTRACT_FIELDS[ch.field as ContractField]?.label ?? ch.field;
+                      const text = `Modificare ${label.toLowerCase()} la ${show(ch.field, ch.newValue)} din ${show(ch.field, ch.oldValue)}${
+                        ch.addendumNo ? ` în baza actului adițional AA${ch.addendumNo} din data de ${formatRo(ch.effectiveDate)}` : ""
+                      }`;
+                      return (
+                        <TableRow key={ch.id}>
+                          <TableCell className="whitespace-nowrap">
+                            {formatRo(ch.effectiveDate)}
+                            {ch.status === "scheduled" ? (
+                              <Badge variant="warning" className="ml-2">
+                                Programată
+                              </Badge>
+                            ) : null}
+                          </TableCell>
+                          <TableCell>
+                            {text}
+                            {ch.reason ? <div className="text-xs text-muted-foreground">Motiv: {ch.reason}</div> : null}
+                            <div className="text-xs text-muted-foreground">Introdusă de {ch.createdByName}</div>
+                          </TableCell>
+                          <TableCell className="hidden sm:table-cell">{ch.addendumNo ? `AA${ch.addendumNo}` : "—"}</TableCell>
+                          <TableCell className="text-right">
+                            {ch.status === "scheduled" ? (
+                              <ActionButton action={cancelChangeAction.bind(null, id, ch.id)} confirm="Anulați această modificare programată?">
+                                Anulează
+                              </ActionButton>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === "identity" ? (
+        <p className="mt-4 text-xs text-muted-foreground">
+          {p.gender ? `Gen: ${GENDER_LABELS[p.gender]}. ` : ""}Câmpurile marcate „dată sensibilă” nu sunt vizibile managerilor (setările de vizibilitate vin în etapa 4).
+        </p>
+      ) : null}
+    </div>
+  );
+}

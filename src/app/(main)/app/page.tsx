@@ -8,6 +8,7 @@ import { formatRo } from "@/lib/dates";
 import { legalHolidays } from "@/lib/holidays";
 import { requireViewer } from "@/lib/viewer";
 import { listCompanyUsers } from "@/server/companies";
+import { listEmployees, upcomingExpiries } from "@/server/personnel";
 import { listStructure } from "@/server/structure";
 
 export const metadata: Metadata = { title: "Panou" };
@@ -26,20 +27,23 @@ export default async function AppHome() {
     );
   }
 
-  const [structure, users] = await Promise.all([
+  const [structure, users, employees, expiries] = await Promise.all([
     listStructure(active.companyId),
     listCompanyUsers({ companyId: active.companyId }, active.companyId),
+    listEmployees(active.companyId, { status: "active" }),
+    upcomingExpiries(active.companyId),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const year = Number(today.slice(0, 4));
   const nextHoliday = [...legalHolidays(year), ...legalHolidays(year + 1)].find((h) => h.date >= today);
   const counts = [
+    { label: "Angajați activi", n: employees.length, href: "/app/employees" },
     { label: "Puncte de lucru", n: structure.workPoints.filter((x) => x.isActive).length },
     { label: "Departamente", n: structure.departments.filter((x) => x.isActive).length },
     { label: "Echipe", n: structure.teams.filter((x) => x.isActive).length },
     { label: "Centre de cost", n: structure.costCenters.filter((x) => x.isActive).length },
   ];
-  const setupDone = counts.every((c) => c.n > 0);
+  const setupDone = counts.slice(1).every((c) => c.n > 0);
 
   return (
     <>
@@ -52,16 +56,48 @@ export default async function AppHome() {
           </Link>
         </Alert>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {counts.map((c) => (
           <Card key={c.label}>
             <CardHeader className="pb-1">
               <CardDescription>{c.label}</CardDescription>
-              <CardTitle className="text-3xl">{c.n}</CardTitle>
+              <CardTitle className="text-3xl">
+                {"href" in c ? (
+                  <Link href={c.href as string} className="hover:underline">
+                    {c.n}
+                  </Link>
+                ) : (
+                  c.n
+                )}
+              </CardTitle>
             </CardHeader>
           </Card>
         ))}
       </div>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Expirări în următoarele 60 de zile</CardTitle>
+          <CardDescription>Perioade de probă, contracte pe durată determinată, acte de identitate, permise și documente cu dată de expirare.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {expiries.length ? (
+            <ul className="grid gap-1 text-sm">
+              {expiries.slice(0, 15).map((e, i) => (
+                <li key={i}>
+                  <span className="font-medium">{formatRo(e.date)}</span> –{" "}
+                  <Link href={`/app/employees/${e.personId}`} className="hover:underline">
+                    {e.name}
+                  </Link>
+                  : {e.what}
+                </li>
+              ))}
+              {expiries.length > 15 ? <li className="text-muted-foreground">și încă {expiries.length - 15}…</li> : null}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nimic nu expiră în următoarele 60 de zile.</p>
+          )}
+        </CardContent>
+      </Card>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>

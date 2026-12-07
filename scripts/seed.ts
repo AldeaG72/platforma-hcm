@@ -1,14 +1,17 @@
 // Fictitious development data (SPEC §15.3). NEVER real people or companies.
 // Stage 1: platform administrator, two companies with HR users and structure.
-// Employees, contracts, leave, timesheets etc. are added by later stages.
+// Stage 2: employees, contracts with history, dependents, one document.
+// Leave, timesheets etc. are added by later stages.
 //
 // Usage: npm run db:seed   (wipes and re-creates the DEVELOPMENT database content)
 import { hashPassword } from "better-auth/crypto";
+import path from "node:path";
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as s from "../src/db/schema";
 import { withCuiControlDigit } from "../src/lib/validation/cui";
+import { seedPersonnel } from "./seed-personnel";
 
 config({ path: ".env.local", quiet: true });
 
@@ -65,6 +68,7 @@ async function main() {
         Logistică: ["Depozit", "Transport"],
         "Financiar-Contabilitate": ["Contabilitate"],
         "Resurse Umane": ["HR"],
+        Achiziții: ["Achiziții"],
       } as Record<string, string[]>,
       costCenters: [
         ["CC100", "Administrație"],
@@ -102,6 +106,12 @@ async function main() {
       for (const t of teams) await db.insert(s.team).values({ companyId: company.id, departmentId: d.id, name: t });
     }
     for (const [code, name] of c.costCenters) await db.insert(s.costCenter).values({ companyId: company.id, code, name });
+    const n = await seedPersonnel(db, company.id, {
+      which: c.hr[0][1].endsWith("alfa.test") ? "alfa" : "beta",
+      actorName: c.hr[0][0],
+      storageDir: path.resolve(process.env.STORAGE_DIR || "./storage"),
+    });
+    console.log(`  ${company.name}: ${n} angajați fictivi`);
     await db.insert(s.auditLog).values({
       companyId: company.id,
       actorUserId: adminId,

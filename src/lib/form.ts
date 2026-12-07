@@ -9,6 +9,8 @@ export type FormState = {
   fieldErrors?: Record<string, string[]>;
   /** Echo of submitted values so the form keeps what the user typed. */
   values?: Record<string, string>;
+  /** Changes on every server answer; forms with controlled fields remount on it so they show the echoed values. */
+  nonce?: number;
 };
 
 export const initialFormState: FormState = {};
@@ -16,7 +18,7 @@ export const initialFormState: FormState = {};
 export function formValues(formData: FormData): Record<string, string> {
   const values: Record<string, string> = {};
   for (const [key, value] of formData.entries()) {
-    if (typeof value === "string" && !key.startsWith("$ACTION") && !/password|code/i.test(key)) values[key] = value;
+    if (typeof value === "string" && !key.startsWith("$ACTION") && !/password/i.test(key) && key !== "code") values[key] = value;
   }
   return values;
 }
