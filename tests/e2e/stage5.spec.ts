@@ -46,6 +46,7 @@ let editPath = "";
 
 test("manager records an unexcused absence and overtime in Ore și absențe", async ({ page }) => {
   await signIn(page, ALINA);
+  await expect(page).toHaveURL(/\/app/);
   await page.goto(`/app/team/hours?month=${MONTH}`);
   await expect(page.getByRole("heading", { name: "Ore și absențe" })).toBeVisible();
   await page.getByRole("link", { name: "Lungu Adriana" }).click();
@@ -89,12 +90,13 @@ test("HR sees the manager's entries, exports and validates the month", async ({ 
   // Individual schedules without a plan are reported first.
   await expect(page.getByText("Verificați înainte de validare:")).toBeVisible();
   await page.getByRole("button", { name: "Validez totuși" }).click();
-  await expect(page.getByText("Pontajul lunii a fost validat și blocat.")).toBeVisible();
-  await expect(page.getByText("Validat").first()).toBeVisible();
+  // The validation form is replaced by the validated status.
+  await expect(page.getByText("Validat de HR", { exact: true }).first()).toBeVisible();
 });
 
 test("after validation the manager is locked out and HR corrects with a reason", async ({ page, browser }) => {
   await signIn(page, ALINA);
+  await expect(page).toHaveURL(/\/app/);
   await page.goto(editPath);
   await expect(page.getByText("Pontajul lunii a fost validat de HR. Pentru corecturi, contactați departamentul HR.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Salvează pontajul" })).toHaveCount(0);
@@ -131,6 +133,8 @@ test("HR adds a variable, imports the Excel template and downloads the bonus dec
   await wb.xlsx.load(Buffer.from(await tpl.body()) as unknown as ArrayBuffer);
   const ws = wb.worksheets[0];
   const [lungu] = await query<{ employee_no: string }>("select c.employee_no from contract c join person p on p.id = c.person_id where p.last_name = 'Lungu' and p.first_name = 'Adriana'");
+  ws.getCell("A2").value = null; // the example row
+  ws.getCell("F2").value = null;
   ws.getCell("B2").value = lungu.employee_no;
   ws.getCell("C2").value = "Lungu Adriana";
   ws.getCell("D2").value = "Bonus de performanță";
@@ -158,7 +162,8 @@ test("HR sets the weekdays of a fixed schedule", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: "L–V 9–17" })).toContainText("Zile: L, Ma, Mi, J, V, S");
   // Put it back: the other tests count Monday–Friday.
   const again = page.getByRole("row").filter({ hasText: "L–V 9–17" });
-  await again.getByText("Modifică modelul").click();
+  // The details may still be open after saving.
+  if (!(await again.getByLabel("S", { exact: true }).isVisible())) await again.getByText("Modifică modelul").click();
   await again.getByLabel("S", { exact: true }).uncheck();
   await again.getByRole("button", { name: /Salvează/ }).click();
   await expect(page.getByText("Modelul programului a fost salvat.")).toBeVisible();
@@ -169,6 +174,6 @@ test("HR of Alfa cannot open the timesheet month of a Beta contract", async ({ p
   await hrAlfa(page);
   const res = await page.goto(`/app/timesheet/${MONTH}/${c.id}`);
   expect(res?.status()).toBe(404);
-  const exp = await page.request.get(`/app/timesheet/export?month=${MONTH}&format=attendance&contractId=${c.id}`);
+  const exp = await page.request.get(`/app/timesheet/export?month=${MONTH}&format=attendance&contract=${c.id}`);
   expect(exp.status()).toBeGreaterThanOrEqual(400);
 });
