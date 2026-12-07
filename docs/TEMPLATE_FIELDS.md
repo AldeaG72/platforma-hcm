@@ -98,6 +98,22 @@ Alte câmpuri: `aa_numar` (numărul AA pe contract), `data_aplicare`, **manual**
 
 Câmpuri comune + `perioada_proba`, `data_incetare`, **manual** `nr_decizie`, `data_decizie`. Se poate genera doar la temeiul „Încetare în perioada de probă – la inițiativa angajatorului”.
 
+## Cereri de concediu (`Cerere_concediu_odihna.docx`, `Cerere_nastere_copil_paternal.docx`, `Cerere_casatorie_salariat.docx`, `Cerere_casatorie_copil.docx`, `Cerere_deces.docx`, `Cerere_donare_sange.docx`)
+
+Se generează de HR din pagina cererii („Generează cererea din model”); valorile vin din cererea de concediu.
+
+| Câmp | Valoare | Sursa |
+|---|---|---|
+| `nr_zile` | Zilele concediului | Cererea (lucrătoare sau calendaristice, după tip) |
+| `data_inceput`, `data_sfarsit` | Perioada | Cererea |
+| `data_cerere` | Data trimiterii | Cererea |
+| `manager_nume` | Managerul din contract | Contract |
+| `copil_relatie` | Copilul (căsătoria copilului) | Cererea |
+| `ruda_decedata` | Gradul de rudenie | Cererea |
+| `data_eveniment` | Data nașterii / căsătoriei / decesului | Cererea |
+| `daca_puericultura` | Blocul despre cursul de puericultură (paternal) | Întotdeauna fals deocamdată — **de confirmat** |
+| `nr_inregistrare`, `data_inregistrare` | Numărul din registrul de intrări | Registrul ales la generare |
+
 ## Calcule folosite în documente
 
 | Calcul | Regula | Stare |
@@ -114,4 +130,5 @@ Câmpuri comune + `perioada_proba`, `data_incetare`, **manual** `nr_decizie`, `d
 3. Rotunjirea CO cuvenit la încetare.
 4. Formularea clauzei „Modul de lucru” (E.2) pentru fiecare mod.
 5. Numărul de înregistrare din registrul contractelor = numărul contractului (propus implicit la generarea contractului).
-6. Modelele cererilor făcute de angajat (concediu, demisie etc.) se marchează în etapa 4, odată cu contul de angajat.
+6. Cererile de concediu: cine semnează „Se aprobă” (reprezentantul legal sau directorul + managerul) și blocul de puericultură din cererea de concediu paternal.
+7. Cererea de demisie și cererile CFP / concediu pentru studii nu au încă model marcat (etapa 7).

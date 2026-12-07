@@ -53,10 +53,13 @@ Deschideți http://localhost:3000.
 | `admin@hcm.test` | Administrator platformă |
 | `hr@alfa.test`, `radu.hr@alfa.test` | HR la Alfa Distribuție SRL |
 | `hr@beta.test` | HR la Beta Servicii IT SRL |
+| `alina.dobre@alfa.test` | Angajat și manager (Echipa mea) la Alfa |
+| `ioana.neagu@alfa.test` | Angajat la Alfa (cereri de concediu în toate stările) |
+| `cosmin.barbu@alfa.test` | Angajat la Alfa, cu sold CO negativ |
 
 Parola pentru toate conturile: **`Parola-Test-2026`**
 
-La prima autentificare, fiecare cont configurează **verificarea în doi pași**: scanați codul QR cu o aplicație de autentificare de pe telefon (Google Authenticator, Microsoft Authenticator etc.) și introduceți codul afișat.
+La prima autentificare, conturile de administrator și HR configurează **verificarea în doi pași** (conturile de angajat nu): scanați codul QR cu o aplicație de autentificare de pe telefon (Google Authenticator, Microsoft Authenticator etc.) și introduceți codul afișat.
 
 **Emailurile** (invitații, resetarea parolei) nu se trimit în dezvoltare. Apar în căsuța de test: http://localhost:3000/dev/emails
 

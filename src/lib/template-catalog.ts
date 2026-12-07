@@ -11,6 +11,11 @@ export type TemplateCode =
   | "liquidation"
   | "probation_notice"
   | "leave_request"
+  | "leave_paternal"
+  | "leave_marriage_own"
+  | "leave_marriage_child"
+  | "leave_death"
+  | "leave_blood"
   | "certificate_employee"
   | "certificate_seniority"
   | "certificate_contributions"
@@ -133,7 +138,12 @@ export const TEMPLATES: Record<TemplateCode, TemplateInfo> = {
     required: ["angajator_denumire", "reprezentant_nume", "angajat_nume", "functie", "cim_numar", "cim_data", "perioada_proba", "data_incetare"],
     manual: DECISION_NO,
   },
-  leave_request: { code: "leave_request", title: "Cerere de concediu de odihnă", file: "Cerere_concediu_odihna.docx", stage: 4, category: "Concedii (documente justificative)", required: [], manual: [] },
+  leave_request: { code: "leave_request", title: "Cerere de concediu de odihnă", file: "Cerere_concediu_odihna.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
+  leave_paternal: { code: "leave_paternal", title: "Cerere de concediu paternal", file: "Cerere_nastere_copil_paternal.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
+  leave_marriage_own: { code: "leave_marriage_own", title: "Cerere de concediu pentru căsătoria salariatului", file: "Cerere_casatorie_salariat.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
+  leave_marriage_child: { code: "leave_marriage_child", title: "Cerere de concediu pentru căsătoria unui copil", file: "Cerere_casatorie_copil.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
+  leave_death: { code: "leave_death", title: "Cerere de concediu pentru decesul unei rude", file: "Cerere_deces.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
+  leave_blood: { code: "leave_blood", title: "Cerere de zi liberă pentru donare de sânge", file: "Cerere_donare_sange.docx", stage: 4, category: "Concedii (documente justificative)", required: ["angajator_denumire", "angajat_nume", "functie"], manual: [] },
   certificate_employee: { code: "certificate_employee", title: "Adeverință de salariat", file: "Adeverinta_salariat.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },
   certificate_seniority: { code: "certificate_seniority", title: "Adeverință de vechime", file: "Adeverinta_vechime.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },
   certificate_contributions: { code: "certificate_contributions", title: "Adeverință de stagiu de cotizare", file: "Adeverinta_stagiu_cotizare.docx", stage: 6, category: "Adeverințe", required: [], manual: [] },

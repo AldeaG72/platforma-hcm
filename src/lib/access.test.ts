@@ -58,11 +58,10 @@ describe("navigationFor", () => {
     const items = navigationFor(new Set(["manager", "employee"])).flatMap((s) => s.items);
     expect(items.some((i) => i.href === "/app")).toBe(false);
   });
-  it("stage 3 adds documents and registers to the employees and org chart of stage 2", () => {
+  it("stage 4 adds leave for HR, the manager's team and the employee account", () => {
     const hr = navigationFor(new Set(["hr"]))[0];
-    const available = hr.items.filter(isAvailable).map((i) => i.label);
-    expect(available).toEqual(["Panou", "Angajați", "Documente", "Registre", "Organigramă", "Setări firmă", "Jurnal"]);
-    // The employee account arrives with stage 4.
-    expect(navigationFor(new Set(["employee"]))[0].items.filter(isAvailable)).toEqual([]);
+    expect(hr.items.filter(isAvailable).map((i) => i.label)).toEqual(["Panou", "Angajați", "Concedii", "Documente", "Registre", "Organigramă", "Setări firmă", "Jurnal"]);
+    expect(navigationFor(new Set(["manager"]))[0].items.filter(isAvailable).map((i) => i.href)).toEqual(["/app/team/approvals", "/app/team/calendar", "/app/team/alerts", "/app/team"]);
+    expect(navigationFor(new Set(["employee"]))[0].items.filter(isAvailable).map((i) => i.label)).toEqual(["Acasă", "Cereri", "Documente", "Profil", "Colegi"]);
   });
 });

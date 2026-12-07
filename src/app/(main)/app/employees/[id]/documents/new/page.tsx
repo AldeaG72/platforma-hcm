@@ -19,6 +19,12 @@ const DEFAULT_REGISTER: Partial<Record<TemplateCode, RegisterKind>> = {
   resumption: "outgoing",
   termination: "outgoing",
   probation_notice: "outgoing",
+  leave_request: "incoming",
+  leave_paternal: "incoming",
+  leave_marriage_own: "incoming",
+  leave_marriage_child: "incoming",
+  leave_death: "incoming",
+  leave_blood: "incoming",
 };
 
 export default async function GenerateDocumentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -27,17 +33,18 @@ export default async function GenerateDocumentPage({ params, searchParams }: { p
   const sp = await searchParams;
   const code = sp.code ?? "";
   const contractId = uuid(sp.c);
-  if (!uuid(id) || !contractId || !isTemplateCode(code) || TEMPLATES[code].stage > 3) notFound();
+  if (!uuid(id) || !contractId || !isTemplateCode(code) || TEMPLATES[code].stage > 4) notFound();
   const source = {
     code,
     contractId,
     addendumNo: sp.aa && /^\d{1,4}$/.test(sp.aa) ? Number(sp.aa) : undefined,
     suspensionId: uuid(sp.s),
     terminationId: uuid(sp.t),
+    leaveRequestId: uuid(sp.l),
   };
   const [prep, registers] = await Promise.all([prepareDocument(viewer.companyId, source), registerOverview(viewer.companyId)]);
   if (!prep || prep.personId !== id) notFound();
-  const back = `/app/employees/${id}?tab=contract&c=${contractId}`;
+  const back = source.leaveRequestId ? `/app/leave/${source.leaveRequestId}` : `/app/employees/${id}?tab=contract&c=${contractId}`;
   const suggested = Object.fromEntries(registers.map((r) => [r.kind, r.suggested]));
   const contractNo = code === "contract" && /^\d+$/.test(String(prep.data.cim_numar)) ? Number(prep.data.cim_numar) : null;
 

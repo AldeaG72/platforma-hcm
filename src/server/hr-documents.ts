@@ -16,6 +16,8 @@ import {
   documentSetting,
   documentTemplate,
   generatedDocument,
+  leaveRequest,
+  leaveType,
   person,
   register,
   registerEntry,
@@ -303,7 +305,7 @@ function addendumBlocks(changed: Set<ContractField>, v: Awaited<ReturnType<typeo
   return { blocks: out, count: n };
 }
 
-export type GenerationSource = { code: TemplateCode; contractId: string; addendumNo?: number; suspensionId?: string; terminationId?: string };
+export type GenerationSource = { code: TemplateCode; contractId: string; addendumNo?: number; suspensionId?: string; terminationId?: string; leaveRequestId?: string };
 
 export type Prepared = {
   code: TemplateCode;
@@ -424,6 +426,39 @@ async function prepareIn(tx: Tx, companyId: string, src: GenerationSource): Prom
     else title = `Notificare de încetare în perioada de probă – ${fullName(p)}`;
   }
 
+  if (src.code.startsWith("leave_")) {
+    // Leave requests (SPEC §6.10): the values come from the request in the platform.
+    const [r] = src.leaveRequestId
+      ? await tx
+          .select({ r: leaveRequest, typeName: leaveType.name, typeKey: leaveType.key })
+          .from(leaveRequest)
+          .innerJoin(leaveType, eq(leaveType.id, leaveRequest.leaveTypeId))
+          .where(and(eq(leaveRequest.id, src.leaveRequestId), eq(leaveRequest.contractId, c.id)))
+      : [];
+    if (!r) return null;
+    const [manager] = c.managerPersonId ? await tx.select().from(person).where(eq(person.id, c.managerPersonId)) : [];
+    sourceKind = "leave_request";
+    sourceId = r.r.id;
+    const created = r.r.createdAt.toLocaleDateString("sv-SE", { timeZone: "Europe/Bucharest" });
+    Object.assign(data, {
+      nr_zile: String(r.r.days),
+      data_inceput: ro(r.r.startDate),
+      data_sfarsit: ro(r.r.endDate),
+      data_cerere: ro(created),
+      manager_nume: manager ? fullName(manager) : "",
+      copil_relatie: r.r.eventRelation ?? "",
+      ruda_decedata: r.r.eventRelation ?? "",
+      data_eveniment: ro(r.r.eventDate),
+      daca_puericultura: false,
+      zile_puericultura: "",
+      puericultura_inceput: "",
+      puericultura_sfarsit: "",
+      nr_inregistrare: "",
+      data_inregistrare: "",
+    });
+    title = `Cerere ${r.typeName.charAt(0).toLowerCase()}${r.typeName.slice(1)} – ${fullName(p)}`;
+  }
+
   data = { ...partyValues(co, p, settings), ...data };
   if (src.code === "suspension" || src.code === "resumption") data.termen_contestare = settings.termen_contestare;
 
@@ -468,6 +503,11 @@ export async function generateDocument(actor: AuditActor, companyId: string, inp
     if (Object.keys(fieldErrors).length) return { ok: false, message: "Verificați câmpurile marcate.", fieldErrors };
 
     const data: TemplateData = { ...prep.data, ...values };
+    // Requests are registered when received: the template shows the register number and date.
+    if (input.register && "nr_inregistrare" in data) {
+      data.nr_inregistrare = String(input.register.number);
+      data.data_inregistrare = ro(todayIso());
+    }
     // Block-scoped values (addendum) must see the HR values too.
     if (data.bloc_functie && values.functie_noua_denumire_cor) (data.bloc_functie as Record<string, unknown>).functie_noua_denumire_cor = values.functie_noua_denumire_cor;
     const tpl = await templateBytes(tx, input.code);

@@ -1,18 +1,25 @@
 import { getViewer } from "@/lib/viewer";
 import { hasAnyRole } from "@/lib/access";
 import { readDocument, verifyFileSignature } from "@/server/documents";
+import { employeeMayRead } from "@/server/self-service";
 
-// Private file download: signed short-lived link + signed-in HR user of the
-// document's company. Both are checked; the database query is also limited by RLS.
+// Private file download: signed short-lived link + signed-in user of the
+// document's company: HR, or the employee for their own signed documents and
+// leave attachments. Both are checked; the database query is also limited by RLS.
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const url = new URL(request.url);
   const viewer = await getViewer();
   const notFound = () => new Response("Documentul nu există sau linkul a expirat.", { status: 404 });
   if (!viewer || viewer.needsSecondFactor || !viewer.activeCompany) return new Response("Neautorizat", { status: 401 });
-  if (!hasAnyRole(new Set(viewer.activeCompany.roles), ["hr"])) return new Response("Acces interzis", { status: 403 });
+  const isHr = hasAnyRole(new Set(viewer.activeCompany.roles), ["hr"]);
+  if (!isHr && !viewer.personId) return new Response("Acces interzis", { status: 403 });
   if (!/^[0-9a-f-]{36}$/.test(id) || !verifyFileSignature(id, viewer.user.id, url.searchParams.get("exp"), url.searchParams.get("sig"))) {
     return notFound();
+  }
+  if (!isHr) {
+    const actor = { audit: { userId: viewer.user.id, name: viewer.user.name }, companyId: viewer.activeCompany.companyId, personId: viewer.personId, isHr: false };
+    if (!(await employeeMayRead(actor, id))) return notFound();
   }
   const result = await readDocument(viewer.activeCompany.companyId, id);
   if (!result) return notFound();

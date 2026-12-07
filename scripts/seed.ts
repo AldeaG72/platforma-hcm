@@ -1,7 +1,8 @@
 // Fictitious development data (SPEC §15.3). NEVER real people or companies.
 // Stage 1: platform administrator, two companies with HR users and structure.
 // Stage 2: employees, contracts with history, dependents, one document.
-// Leave, timesheets etc. are added by later stages.
+// Stage 4: employee and manager accounts, leave requests and balances.
+// Timesheets etc. are added by later stages.
 //
 // Usage: npm run db:seed   (wipes and re-creates the DEVELOPMENT database content)
 import { hashPassword } from "better-auth/crypto";
@@ -11,6 +12,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as s from "../src/db/schema";
 import { withCuiControlDigit } from "../src/lib/validation/cui";
+import { LEAVE_ACCOUNTS, seedLeave } from "./seed-leave";
 import { seedPersonnel } from "./seed-personnel";
 
 config({ path: ".env.local", quiet: true });
@@ -112,6 +114,10 @@ async function main() {
       storageDir: path.resolve(process.env.STORAGE_DIR || "./storage"),
     });
     console.log(`  ${company.name}: ${n} angajați fictivi`);
+    if (c.hr[0][1].endsWith("alfa.test")) {
+      const leave = await seedLeave(db, company.id, { actorName: c.hr[0][0], actorUserId: null, mkUser, today: new Date().toISOString().slice(0, 10) });
+      console.log(`  ${company.name}: ${leave.requests} cereri de concediu (${leave.pending} la manager)`);
+    }
     await db.insert(s.auditLog).values({
       companyId: company.id,
       actorUserId: adminId,
@@ -128,8 +134,9 @@ async function main() {
   console.log(`  Platform admin : admin@hcm.test`);
   console.log(`  HR Alfa        : hr@alfa.test, radu.hr@alfa.test`);
   console.log(`  HR Beta        : hr@beta.test`);
+  for (const a of LEAVE_ACCOUNTS) console.log(`  ${a.name.padEnd(15)}: ${a.email} (${a.note})`);
   console.log(`  Password (all) : ${DEV_PASSWORD}`);
-  console.log("  At first sign-in each of them sets up the second factor (authenticator app).");
+  console.log("  HR and the administrator set up the second factor (authenticator app) at first sign-in.");
 }
 
 main().catch((err) => {

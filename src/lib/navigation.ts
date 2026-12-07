@@ -2,7 +2,7 @@
 // of them. Items planned for later stages are shown greyed out with the stage.
 import type { Role } from "./access";
 
-export const CURRENT_STAGE = 3;
+export const CURRENT_STAGE = 4;
 
 export type NavItem = { href: string; label: string; stage: number };
 export type NavSection = { key: string; title: string; roles: Role[]; items: NavItem[] };

@@ -6,7 +6,8 @@ import { Alert } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatRo } from "@/lib/dates";
 import { legalHolidays } from "@/lib/holidays";
-import { requireViewer } from "@/lib/viewer";
+import { leaveActorOf, requireViewer } from "@/lib/viewer";
+import { leaveCounts } from "@/server/leave";
 import { listCompanyUsers } from "@/server/companies";
 import { listEmployees, upcomingExpiries } from "@/server/personnel";
 import { listStructure } from "@/server/structure";
@@ -19,10 +20,12 @@ export default async function AppHome() {
   if (!active) redirect(viewer.user.isPlatformAdmin ? "/admin/companies" : "/account/security");
 
   if (!active.roles.includes("hr")) {
+    if (active.roles.includes("employee") && viewer.personId) redirect("/app/me");
+    if (active.roles.includes("manager")) redirect("/app/team/approvals");
     return (
       <>
         <PageHeader title={`Bună, ${viewer.user.name.split(" ")[0]}!`} description={active.companyName} />
-        <Alert>Contul de angajat (concedii, documente, profil) va fi disponibil în etapele următoare.</Alert>
+        <Alert>Contul dumneavoastră nu este încă legat de o fișă de angajat. Contactați departamentul HR.</Alert>
       </>
     );
   }
@@ -33,6 +36,7 @@ export default async function AppHome() {
     listEmployees(active.companyId, { status: "active" }),
     upcomingExpiries(active.companyId),
   ]);
+  const leave = await leaveCounts(await leaveActorOf({ ...viewer, companyId: active.companyId }));
   const today = new Date().toISOString().slice(0, 10);
   const year = Number(today.slice(0, 4));
   const nextHoliday = [...legalHolidays(year), ...legalHolidays(year + 1)].find((h) => h.date >= today);
@@ -69,6 +73,24 @@ export default async function AppHome() {
                 ) : (
                   c.n
                 )}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {[
+          { label: "Cereri de concediu de aprobat", n: leave.pending, href: "/app/leave?view=pending" },
+          { label: "Originale CM întârziate", n: leave.lateOriginals, href: "/app/leave?view=sick" },
+          { label: "Corectări de date cerute", n: leave.openCorrections, href: "/app/leave?view=corrections" },
+        ].map((c) => (
+          <Card key={c.label}>
+            <CardHeader className="pb-1">
+              <CardDescription>{c.label}</CardDescription>
+              <CardTitle className="text-3xl">
+                <Link href={c.href} className="hover:underline">
+                  {c.n}
+                </Link>
               </CardTitle>
             </CardHeader>
           </Card>

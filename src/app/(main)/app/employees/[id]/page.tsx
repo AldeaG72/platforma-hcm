@@ -32,6 +32,13 @@ import { eventsOfPerson } from "@/server/employment-events";
 import { addendaOf, listGenerated } from "@/server/hr-documents";
 import { getEmployee, getLookups, todayIso } from "@/server/personnel";
 import { GeneratedStatusBadge } from "../../documents/status";
+import { UserStatusBadge } from "@/components/status-badges";
+import { AccountForm, CarryoverForm } from "@/components/leave/leave-actions";
+import { AnnualBalanceCard, RequestsTable } from "@/components/leave/leave-ui";
+import { leaveActorOf } from "@/lib/viewer";
+import { personBalances, personRequests } from "@/server/leave";
+import { employeeAccount } from "@/server/self-service";
+import { resendAccountInvitationAction } from "../../leave/actions";
 import { cancelChangeAction, deleteDocumentAction, removeDependentAction } from "../actions";
 import { ChangeContractForm, PersonForm } from "../forms";
 import { contractOptions } from "../options";
@@ -78,6 +85,12 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     eventsOfPerson(viewer.companyId, contracts.map((c) => c.id), today),
     listGenerated(viewer.companyId, { personId: id }),
     contract ? addendaOf(viewer.companyId, contract.id) : Promise.resolve([]),
+  ]);
+  const leaveYear = sp.year && /^\d{4}$/.test(sp.year) ? Number(sp.year) : Number(today.slice(0, 4));
+  const [balances, leaveRequests, account] = await Promise.all([
+    tab === "leave" ? personBalances(viewer.companyId, id, leaveYear, today) : Promise.resolve([]),
+    tab === "leave" ? personRequests(await leaveActorOf(viewer), id) : Promise.resolve([]),
+    tab === "identity" ? employeeAccount(viewer.companyId, id) : Promise.resolve(null),
   ]);
   const terminationOf = (contractId: string) => events.terminations.find((t) => t.contractId === contractId);
   const gen = (code: string, extra = "") => `${"/app/employees/" + id}/documents/new?code=${code}&c=${contract?.id}${extra}`;
@@ -146,6 +159,25 @@ export default async function EmployeePage({ params, searchParams }: { params: P
 
       {tab === "identity" ? (
         <div className="grid gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cont de angajat</CardTitle>
+              <CardDescription>Cu contul, angajatul cere concedii, își vede soldul, documentele semnate și profilul.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {account ? (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-medium">{account.email}</span>
+                  <UserStatusBadge status={account.status} />
+                  {account.status === "invited" ? (
+                    <ActionButton action={resendAccountInvitationAction.bind(null, id)}>Retrimite invitația</ActionButton>
+                  ) : null}
+                </div>
+              ) : (
+                <AccountForm personId={id} defaultEmail={p.workEmail ?? p.personalEmail ?? ""} />
+              )}
+            </CardContent>
+          </Card>
           <PersonForm personId={id} defaults={p as unknown as Record<string, string | null>} />
           <Card>
             <CardHeader>
@@ -321,13 +353,53 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         </Card>
       ) : null}
 
-      {tab === "leave" && contract ? (
-        <Card>
-          <CardContent className="pt-6 text-sm">
-            <Facts items={[["Zile CO pe an (din contract)", contract.annualLeaveDays]]} />
-            <p className="mt-4 text-xs text-muted-foreground">Soldurile, cererile și istoricul concediilor vin în etapa 4.</p>
-          </CardContent>
-        </Card>
+      {tab === "leave" ? (
+        <div className="grid gap-6">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Anul:</span>
+            {[leaveYear - 1, leaveYear, leaveYear + 1].map((y) => (
+              <Link key={y} href={`${base}?tab=leave&year=${y}`} className={cn("rounded-md border px-2 py-1", y === leaveYear && "border-primary font-medium text-primary")}>
+                {y}
+              </Link>
+            ))}
+            <Link href={`/app/leave/new?person=${id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-auto")}>
+              <Plus className="size-4" /> Înregistrează concediu
+            </Link>
+          </div>
+          {balances.length === 0 ? <Alert>Niciun contract în vigoare în {leaveYear}.</Alert> : null}
+          {balances.map((b) => (
+            <div key={b.contract.id} className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+              <AnnualBalanceCard
+                b={b.annual}
+                title={`Concediu de odihnă ${leaveYear} · marca ${b.contract.employeeNo} (${b.contract.annualLeaveDays} zile/an)`}
+                footer={<CarryoverForm personId={id} contractId={b.contract.id} year={leaveYear} days={b.annual.carryover} expiresOn={b.annual.carryoverSet ? b.annual.carryoverExpiresOn : null} />}
+              />
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Alte concedii în {leaveYear}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm">
+                  {b.others.length ? (
+                    <ul className="grid gap-1">
+                      {b.others.map((o) => (
+                        <li key={o.name}>
+                          {o.name} ({o.code}): <strong>{o.days}</strong> zile
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground">Niciunul.</p>
+                  )}
+                  {!b.annual.carryoverSet && b.annual.carryover ? <p className="mt-3 text-xs text-muted-foreground">Zilele reportate sunt calculate automat din anul anterior; le puteți corecta.</p> : null}
+                </CardContent>
+              </Card>
+            </div>
+          ))}
+          <section className="grid gap-2">
+            <h2 className="font-medium">Cereri</h2>
+            <RequestsTable rows={leaveRequests} showPerson={false} empty="Nicio cerere de concediu." />
+          </section>
+        </div>
       ) : null}
 
       {tab === "documents" ? (
@@ -465,7 +537,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
 
       {tab === "identity" ? (
         <p className="mt-4 text-xs text-muted-foreground">
-          {p.gender ? `Gen: ${GENDER_LABELS[p.gender]}. ` : ""}Câmpurile marcate „dată sensibilă” nu sunt vizibile managerilor (setările de vizibilitate vin în etapa 4).
+          {p.gender ? `Gen: ${GENDER_LABELS[p.gender]}. ` : ""}Câmpurile marcate „dată sensibilă” nu sunt vizibile managerilor decât dacă le permiteți din Setări firmă → Vizibilitate manageri.
         </p>
       ) : null}
     </div>

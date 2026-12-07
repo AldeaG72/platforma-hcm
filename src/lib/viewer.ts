@@ -1,10 +1,10 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 import { cache } from "react";
 import { withContext } from "@/db/context";
-import { company, companyUserRole } from "@/db/schema";
+import { company, companyUserRole, contract, person } from "@/db/schema";
 import {
   effectiveRoles,
   hasAnyRole,
@@ -22,6 +22,8 @@ export type Viewer = {
   user: { id: string; name: string; email: string; isPlatformAdmin: boolean; twoFactorEnabled: boolean };
   memberships: Membership[];
   activeCompany: Membership | null;
+  /** The viewer's person record in the active company (employee account), if linked. */
+  personId: string | null;
   roles: Set<Role>;
   needsSecondFactor: boolean;
 };
@@ -51,13 +53,34 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   }
   const memberships = [...byCompany.values()].sort((a, b) => a.companyName.localeCompare(b.companyName, "ro"));
   const remembered = (await cookies()).get(ACTIVE_COMPANY_COOKIE)?.value;
-  const activeCompany = pickActiveCompany(memberships, remembered);
+  const picked = pickActiveCompany(memberships, remembered);
+  // The employee's person record and the derived "manager" role (SPEC §2:
+  // someone is a manager while people report to them through a contract).
+  let personId: string | null = null;
+  let activeCompany = picked;
+  if (picked) {
+    const found = await withContext({ companyId: picked.companyId }, async (tx) => {
+      const [p] = await tx.select({ id: person.id }).from(person).where(eq(person.userId, u.id)).limit(1);
+      if (!p) return null;
+      const [sub] = await tx
+        .select({ id: contract.id })
+        .from(contract)
+        .where(and(eq(contract.managerPersonId, p.id), ne(contract.status, "terminated")))
+        .limit(1);
+      return { id: p.id, manager: Boolean(sub) };
+    });
+    if (found) {
+      personId = found.id;
+      if (found.manager && !picked.roles.includes("manager")) activeCompany = { ...picked, roles: [...picked.roles, "manager"] };
+    }
+  }
   const isPlatformAdmin = Boolean(u.isPlatformAdmin);
   const twoFactorEnabled = Boolean(u.twoFactorEnabled);
   return {
     user: { id: u.id, name: u.name, email: u.email, isPlatformAdmin, twoFactorEnabled },
     memberships,
     activeCompany,
+    personId,
     roles: effectiveRoles(isPlatformAdmin, activeCompany),
     needsSecondFactor: mustSetUpSecondFactor({
       required: secondFactorRequired(),
@@ -91,6 +114,11 @@ export async function requireCompanyRole(roles: Role[]): Promise<Viewer & { comp
   const viewer = await requireViewer();
   if (!viewer.activeCompany || !hasAnyRole(new Set(viewer.activeCompany.roles), roles)) forbidden();
   return { ...viewer, companyId: viewer.activeCompany.companyId };
+}
+
+/** Who acts, for the leave services (src/server/leave.ts). */
+export async function leaveActorOf(viewer: Viewer & { companyId: string }) {
+  return { audit: await auditActor(viewer), companyId: viewer.companyId, personId: viewer.personId, isHr: viewer.activeCompany?.roles.includes("hr") ?? false };
 }
 
 /** Who did it, for the audit log. */

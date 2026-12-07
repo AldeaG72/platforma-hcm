@@ -7,7 +7,8 @@
 **Etapa 1 — Fundație: FINALIZATĂ.**
 **Etapa 2 — Personal: FINALIZATĂ** (product owner-ul a cerut continuarea fără confirmare intermediară, cu raportare la final).
 **Etapa 3 — Documente: FINALIZATĂ.**
-Urmează: **Etapa 4 — Concedii și contul de angajat.**
+**Etapa 4 — Concedii și contul de angajat: FINALIZATĂ.**
+Urmează: **Etapa 5 — Pontaj și variabile.**
 
 ## Sesiuni
 
@@ -53,6 +54,19 @@ Urmează: **Etapa 4 — Concedii și contul de angajat.**
 - Date fictive noi: un concediu fără plată în curs, o suspendare încheiată, o demisie în preaviz, încetarea contractului vechi al reangajatului, registre cu înregistrări, valori pentru documente.
 - Teste: 162 teste unitare/integrare (inclusiv izolare între firme pentru documente, suspendări, încetări, registre) + 28 teste în browser. Toate trec.
 
+### 2026-12-07 — Sesiunea 4 (etapa 4)
+- **Tipuri de concediu** (Setări firmă → Concedii): CO, CFP, CM, evenimente familiale (căsătorie, naștere/paternal, deces gr. 1 și 2, donare de sânge, căsătoria copilului) cu zilele prevăzute de lege, active/inactive și zile modificabile pe firmă; regula de rotunjire a CO cuvenit, termenul reportului, dacă se permite sold negativ.
+- **Solduri CO:** drept anual proporțional cu perioada contractului din an, acumulat lunar („disponibil azi”), efectuat, în așteptare, report din anul anterior cu termen de expirare (setat de HR pe fișă sau calculat automat când anul anterior e cunoscut). Sold negativ: avertizare, nu blocare.
+- **Flux de aprobare:** angajat → manager → HR (doi pași). HR poate decide și la pasul managerului (motivul rămâne în istoric). Nimeni nu își aprobă propria cerere. Suprapunerile sunt refuzate. HR poate înregistra concedii direct (aprobate).
+- **Anulări:** angajatul își retrage o cerere în așteptare; pentru un concediu aprobat cere anularea (totală sau de la o dată), care trece prin aceleași aprobări; HR anulează direct, cu motiv. Zilele se recalculează.
+- **Concediu medical:** seria și numărul certificatului, scanul obligatoriu (pentru angajat), originalul urmărit (termen: ziua 5 a lunii următoare; listă cu întârzieri la HR). Managerul vede doar „Absent”.
+- **Cererile din modele:** CO, paternal, căsătorie (salariat / copil), deces, donare de sânge — generate de HR din cerere, cu datele completate automat și număr din registrul de intrări.
+- **Contul de angajat** (creat de HR din fișă, cu invitație pe email): Acasă (sold, concedii planificate, cereri în așteptare), Cereri, Documente (copiile semnate), Profil (cu cerere de corectare către HR și export GDPR al datelor proprii), Colegi (contact de serviciu și „absent azi”).
+- **Echipa mea** (manageri, deduși din ierarhie): echipa, cereri de aprobat (cu soldul după aprobare și colegii absenți în aceeași perioadă), calendarul echipei, alerte (final de probă / de contract în 45 de zile). Ce date vede managerul despre echipă se setează în Setări firmă → Vizibilitate manageri (regulă pe firmă + excepții pe manager).
+- **HR → Concedii:** de aprobat, toate cererile (căutare, an), concedii medicale (originale lipsă), calendar lunar, cereri de corectare a datelor. Panoul HR arată numărul cererilor în așteptare și al originalelor CM lipsă.
+- Date fictive noi: conturi de angajat (Dobre Alina – manager și angajat, Neagu Ioana, Barbu Cosmin – sold negativ, Iordache Florin – invitat), 15 cereri în toate stările, report care expiră curând, o cerere de corectare.
+- Teste: 205 teste unitare/integrare (inclusiv 29 pentru concedii: acces pe roluri, aprobări, anulări, solduri, izolare între firme) + 34 teste în browser. Toate trec.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -77,6 +91,15 @@ Urmează: **Etapa 4 — Concedii și contul de angajat.**
 | Statusul contractului (suspendat / încetat) se actualizează la deschiderea ecranelor, ca modificările programate | Același mecanism, fără proces separat. |
 | La încetare, contul angajatului pierde rolul de angajat (dacă nu mai are alt contract activ); persoana și istoricul rămân | SPEC §6.5. |
 | Registrul contractelor propune ca număr de înregistrare numărul contractului | **De confirmat.** |
+| Acumularea CO: luna curentă se socotește întreagă | Angajatul vede ce poate lua în luna asta. **De confirmat.** |
+| Reportul automat se calculează doar când anul anterior e cunoscut în platformă (drept, cereri sau contract început atunci); altfel 0 până îl setează HR | Evită un report nerealist la preluarea datelor. **De confirmat.** |
+| Un concediu de odihnă nu poate trece dintr-un an în altul (se fac două cereri) | Soldul e pe an. **De confirmat.** |
+| Concediile înregistrate de HR sunt aprobate direct | HR introduce de obicei concedii deja aprobate pe hârtie. **De confirmat.** |
+| Zilele lucrătoare = luni–vineri fără sărbători, inclusiv pentru programele în ture/individuale, până la pontaj (etapa 5) | **De confirmat.** |
+| Originalul certificatului medical: termen ziua 5 a lunii următoare | **De confirmat.** |
+| Managerul vede concediul medical doar ca „Absent”; colegii văd doar contactul de serviciu și „absent” | Date de sănătate (GDPR art. 9). |
+| Angajatul vede în Documente doar copiile semnate (și anexele propriilor cereri) | Dosarul complet rămâne la HR. **De confirmat.** |
+| Blocul „puericultură” din cererea de concediu paternal e lăsat necompletat | Nu există încă evidența cursului. **De confirmat.** |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -86,11 +109,12 @@ Urmează: **Etapa 4 — Concedii și contul de angajat.**
 - `audit_log`: firmă, cine, acțiune, entitate, rezumat, modificări `{câmp: {old, new}}`, IP, browser.
 - Etapa 3: `document_template` (versiunile firmei), `document_setting`, `generated_document` (valori + versiune model + stare), `register` / `register_entry`, `suspension`, `termination` (cifrele de lichidare, debite, listă de verificare), `work_schedule.start_time/end_time/break_minutes/work_days`. Toate cu RLS + trigger care refuză legarea de date din altă firmă (`drizzle/0005_documents_rls.sql`).
 - Etapa 2: `person.work_email/work_phone` (contact de serviciu, vizibil în organigramă), `person.user_id` (contul de angajat, etapa 4), `work_schedule`, `document_category.is_sensitive` (ascunse managerilor), `contract_change.status` (programată/aplicată) + `addendum_no`, `import_batch` (fișierul verificat, valabil o oră).
+- Etapa 4: `leave_type`, `leave_setting`, `leave_entitlement` (report pe contract și an), `leave_request` (+ certificat medical, eveniment, anulare), `leave_request_event` (istoricul), `correction_request`, `manager_visibility`. RLS + trigger de firmă (`drizzle/0007_leave.sql`, `0008_leave_rls.sql`).
 - Amânate: sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
 1. **Trimitere greșită:** §6.1 pct. 5 trimite la „6.20” pentru exportul complet; corect e §6.21. Am presupus 6.21.
-2. Modelele de contract, act adițional, dispoziție de încetare, notă de lichidare și notificare de probă au fost marcate în etapa 3 (maparea în `docs/TEMPLATE_FIELDS.md`, **de confirmat de product owner**). Cererile angajatului (demisie, CFP/CS etc.), documentele de angajare și regulamentul intern se marchează odată cu contul de angajat (etapa 4).
+2. Modelele de contract, act adițional, dispoziție de încetare, notă de lichidare și notificare de probă au fost marcate în etapa 3; cererile de concediu în etapa 4 (maparea în `docs/TEMPLATE_FIELDS.md`, **de confirmat de product owner**). Nu există încă modele pentru CFP și concediu pentru studii; cererea de demisie din contul angajatului și documentele de luat la cunoștință rămân pentru etapa 7.
 3. Decizia de încetare a suspendării exista doar ca PDF; am creat varianta Word după formatul deciziei de suspendare (**de verificat textul**).
 
 ## Întrebări deschise (pentru product owner)
@@ -99,6 +123,7 @@ Urmează: **Etapa 4 — Concedii și contul de angajat.**
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
+- **Etapa 4:** lista rudelor pentru deces gr. 1 / gr. 2 și pentru căsătoria copilului; regulile marcate „De confirmat” în „Decizii luate” (acumulare, report, CO peste an, zile lucrătoare la ture, termenul originalului CM).
 - **Găzduirea unei versiuni de test online** (ex. Vercel regiunea Frankfurt + Supabase Frankfurt), ca product owner-ul să testeze fără instalare locală.
 - Din SPEC §14: notificări, regula de rotunjire CO, numerele de pornire ale registrelor, băncile, furnizorul SMS, lista rudelor, accesul administratorului în producție.
 
@@ -117,4 +142,4 @@ Urmează: **Etapa 4 — Concedii și contul de angajat.**
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 4 — Concedii și contul de angajat: cereri de concediu cu aprobare, solduri CO, contul angajatului (date proprii, documente proprii, cereri), vizibilitatea managerilor, marcarea modelelor de cereri.
+Etapa 5 — Pontaj și variabile: generarea pontajului (cu concediile din etapa 4), ore introduse de manager + validare HR, export clasic și condică, tichete, variabilele lunii, decizie de primă. Zilele lucrătoare din programul de lucru vor intra și în calculul concediilor.
