@@ -2,7 +2,7 @@
 // of them. Items planned for later stages are shown greyed out with the stage.
 import type { Role } from "./access";
 
-export const CURRENT_STAGE = 1;
+export const CURRENT_STAGE = 2;
 
 export type NavItem = { href: string; label: string; stage: number };
 export type NavSection = { key: string; title: string; roles: Role[]; items: NavItem[] };
@@ -60,8 +60,8 @@ const SECTIONS: NavSection[] = [
       { href: "/app/me/requests", label: "Cereri", stage: 4 },
       { href: "/app/me/document-requests", label: "Solicitări", stage: 6 },
       { href: "/app/me/documents", label: "Documente", stage: 3 },
-      { href: "/app/me/profile", label: "Profil", stage: 2 },
-      { href: "/app/colleagues", label: "Colegi", stage: 2 },
+      { href: "/app/me/profile", label: "Profil", stage: 4 },
+      { href: "/app/colleagues", label: "Colegi", stage: 4 },
     ],
   },
   {

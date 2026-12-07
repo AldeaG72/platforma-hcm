@@ -58,9 +58,9 @@ describe("navigationFor", () => {
     const items = navigationFor(new Set(["manager", "employee"])).flatMap((s) => s.items);
     expect(items.some((i) => i.href === "/app")).toBe(false);
   });
-  it("stage 1 enables company settings and the audit log", () => {
+  it("stage 2 adds employees and the org chart", () => {
     const hr = navigationFor(new Set(["hr"]))[0];
     const available = hr.items.filter(isAvailable).map((i) => i.label);
-    expect(available).toEqual(["Panou", "Setări firmă", "Jurnal"]);
+    expect(available).toEqual(["Panou", "Angajați", "Organigramă", "Setări firmă", "Jurnal"]);
   });
 });

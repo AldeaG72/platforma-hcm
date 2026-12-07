@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Enables forbidden() → 403 page when a role is missing.
     authInterrupts: true,
+    // Employee documents (max 10 MB) and Excel imports are uploaded through server actions.
+    serverActions: { bodySizeLimit: "11mb" },
+    proxyClientMaxBodySize: "11mb",
   },
   poweredByHeader: false,
   serverExternalPackages: ["pg"],

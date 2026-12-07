@@ -15,6 +15,20 @@
       "when": 1796658120472,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796660714062,
+      "tag": "0002_personnel",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796660714570,
+      "tag": "0003_personnel_rls",
+      "breakpoints": true
     }
   ]
 }

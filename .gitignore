@@ -45,3 +45,6 @@ next-env.d.ts
 # test output
 /test-results/
 /playwright-report/
+
+# private uploaded files (employee documents)
+/storage/
