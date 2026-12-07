@@ -110,7 +110,7 @@ export function StructureCard({ kind, title, fields, items, emptyHint }: {
                 {fields.map((f) => (
                   <TableHead key={f.name}>{f.label}</TableHead>
                 ))}
-                <TableHead>Stare</TableHead>
+                <TableHead className="hidden sm:table-cell">Stare</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -123,11 +123,11 @@ export function StructureCard({ kind, title, fields, items, emptyHint }: {
                     {fields.map((f) => (
                       <TableCell key={f.name}>{item.display?.[f.name] ?? item.values[f.name]}</TableCell>
                     ))}
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <ActiveBadge active={item.isActive} />
                     </TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end sm:gap-2">
                         <Button type="button" size="sm" variant="outline" onClick={() => setEditing(item.id)}>
                           Modifică
                         </Button>

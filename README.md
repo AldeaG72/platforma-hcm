@@ -1,36 +1,96 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Platforma HCM
 
-## Getting Started
+Platformă web pentru administrarea personalului, pentru firmele din România. Specificația completă este în [`docs/SPEC.md`](docs/SPEC.md), iar stadiul lucrărilor în [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
-First, run the development server:
+> **Doar date fictive în dezvoltare.** Nu introduceți nume, CNP-uri sau salarii reale.
+
+## Ce trebuie instalat (o singură dată)
+
+- **Node.js 22** sau mai nou: https://nodejs.org
+- **PostgreSQL 16**: https://www.postgresql.org/download/ (pe Windows/Mac, instalatorul oficial; la instalare rețineți parola utilizatorului `postgres`)
+
+## Pornire locală
+
+```bash
+npm install
+```
+
+Creați bazele de date și rolurile (o singură dată). Pe Linux/Mac:
+
+```bash
+sudo -u postgres bash scripts/db-setup.sh
+```
+
+Pe Windows, rulați comenzile SQL din `scripts/db-setup.sh` în **pgAdmin**, conectat ca `postgres`.
+
+Copiați setările și generați o cheie secretă:
+
+```bash
+cp .env.example .env.local
+```
+
+Apoi, în `.env.local`, înlocuiți `BETTER_AUTH_SECRET` cu un text aleator de cel puțin 32 de caractere.
+
+```bash
+npm run db:migrate
+```
+
+```bash
+npm run db:seed
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Deschideți http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Conturi de test (date fictive)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Cont | Rol |
+|---|---|
+| `admin@hcm.test` | Administrator platformă |
+| `hr@alfa.test`, `radu.hr@alfa.test` | HR la Alfa Distribuție SRL |
+| `hr@beta.test` | HR la Beta Servicii IT SRL |
 
-## Learn More
+Parola pentru toate conturile: **`Parola-Test-2026`**
 
-To learn more about Next.js, take a look at the following resources:
+La prima autentificare, fiecare cont configurează **verificarea în doi pași**: scanați codul QR cu o aplicație de autentificare de pe telefon (Google Authenticator, Microsoft Authenticator etc.) și introduceți codul afișat.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Emailurile** (invitații, resetarea parolei) nu se trimit în dezvoltare. Apar în căsuța de test: http://localhost:3000/dev/emails
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`npm run db:seed` readuce baza de dezvoltare la datele de test inițiale (șterge tot ce ați adăugat).
 
-## Deploy on Vercel
+## Teste
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm test
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Rulează testele de logică (sărbători, CUI, parole, roluri) și testele de izolare între firme pe baza de date de test.
+
+```bash
+npm run test:e2e
+```
+
+Rulează fluxurile principale într-un browser real, pe baza de date separată `hcm_e2e`.
+
+## Structura codului
+
+| Folder | Conținut |
+|---|---|
+| `src/app` | ecranele (Next.js App Router) și acțiunile de server |
+| `src/server` | logica de business pe server (firme, structură, sărbători, utilizatori) |
+| `src/lib` | autentificare, roluri, jurnal, validări, calcule (sărbători, CUI, parole) |
+| `src/db` | schema bazei de date și contextul de izolare pe firmă |
+| `drizzle` | migrațiile SQL, inclusiv politicile Row Level Security (`0001_rls.sql`) |
+| `templates` | modelele de documente Word |
+| `tests` | teste de integrare (bază de date) și end-to-end (browser) |
+
+### Reguli tehnice importante
+
+- Orice acces la datele unei firme trece prin `withContext({ companyId }, …)` (`src/db/context.ts`). Baza de date (Row Level Security) ascunde automat rândurile altor firme.
+- Aplicația se conectează cu rolul `hcm_app`, care nu poate ocoli politicile. Migrațiile și seed-ul folosesc rolul `hcm_owner`.
+- **Orice tabel nou cu date de firmă** primește `company_id` și o politică RLS într-o migrație, plus un test în `tests/integration/tenant-isolation.test.ts`.
+- Fiecare pagină și acțiune verifică pe server utilizatorul și rolul (`requireCompanyRole`, `requirePlatformAdmin` din `src/lib/viewer.ts`).
+- Modificările de date se scriu în jurnal cu `recordAudit` (valoare veche → nouă). Jurnalul nu poate fi modificat, nici din aplicație, nici de proprietarul bazei de date.
