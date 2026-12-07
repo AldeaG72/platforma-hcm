@@ -101,7 +101,7 @@ const reqProv = (company = companyId): RequestActorCtx => ({ audit: { userId: pr
 const reqEmp = (w: Who): RequestActorCtx => ({ audit: { userId: `u-${w.personId}`, name: "Angajat" }, companyId, role: "employee", personId: w.personId });
 const leaveActor = (w: Who) => ({ audit: { userId: `u-${w.personId}`, name: "Angajat" }, companyId, personId: w.personId, isHr: false });
 
-const PDF = (text: string) => new Uint8Array(Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`));
+const PDF = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 const pdfFile = (name: string) => new File([PDF(name)], name, { type: "application/pdf" });
 
 /** A statement filled from the downloaded template: every contract, consistent sums. */
@@ -240,7 +240,7 @@ describe("payroll month", () => {
     zip.file(`fluturasi/${Number(bogdan.employeeNo)}_Bogdan.pdf`, PDF("bogdan"));
     zip.file("necunoscut.pdf", PDF("x"));
     zip.file("notite.txt", "nu");
-    const archive = new File([zip.generate({ type: "uint8array" })], "fluturasi.zip");
+    const archive = new File([Buffer.from(zip.generate({ type: "uint8array" }))], "fluturasi.zip");
     const up = await uploadPayrollFiles(prov(), MONTH, "payslip", [archive], "");
     expect(up).toMatchObject({ ok: true, matched: 2, unmatched: ["necunoscut.pdf"] });
     if (up.ok) expect(up.skipped[0]).toContain("notite.txt");

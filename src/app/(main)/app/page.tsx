@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Panou" };
 export default async function AppHome() {
   const viewer = await requireViewer();
   const active = viewer.activeCompany;
-  if (!active) redirect(viewer.user.isPlatformAdmin ? "/admin/companies" : "/account/security");
+  if (!active) redirect(viewer.provider ? "/provider" : viewer.user.isPlatformAdmin ? "/admin/companies" : "/account/security");
 
   if (!active.roles.includes("hr")) {
     if (active.roles.includes("employee") && viewer.personId) redirect("/app/me");
