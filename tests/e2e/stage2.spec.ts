@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { expect, test, type Page } from "@playwright/test";
 import { makeCnp } from "@/lib/validation/cnp";
 import { e2eEnv } from "../../playwright.config";
-import { setUpSecondFactor, signIn, signInWith2fa } from "./helpers";
+import { rememberHrAlfaSecret, setUpSecondFactor, signIn, signInWith2fa } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -20,6 +20,7 @@ async function hr(page: Page) {
 test("HR of Alfa sets up the second factor and sees the seeded employees", async ({ page }) => {
   await signIn(page, HR);
   secret = await setUpSecondFactor(page);
+  rememberHrAlfaSecret(secret);
   await page.goto("/app/employees");
   await expect(page.getByRole("heading", { name: "Angajați" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Dobre Alina" })).toBeVisible();
@@ -79,7 +80,7 @@ test("documents go to a private file and open only through a signed link", async
   await hr(page);
   await page.goto("/app/employees?q=Radulescu");
   await page.getByRole("link", { name: "Radulescu Teodora" }).click();
-  await page.getByRole("link", { name: "Documente" }).click();
+  await page.getByRole("navigation", { name: "Fișa angajatului" }).getByRole("link", { name: "Documente" }).click();
   await page.getByLabel(/^Fișier/).setInputFiles({ name: "ci.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% test\n%%EOF\n") });
   await page.getByLabel(/^Categorie/).selectOption({ label: "Identitate" });
   await page.getByLabel(/^Titlu/).fill("Copie carte de identitate");

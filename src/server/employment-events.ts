@@ -2,34 +2,17 @@ import "server-only";
 import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { withContext, type Tx } from "@/db/context";
-import {
-  contract,
-  holidayOverride,
-  person,
-  suspension,
-  termination,
-} from "@/db/schema";
+import { contract, holidayOverride, person, suspension, termination } from "@/db/schema";
 import { recordAudit, type AuditActor } from "@/lib/audit";
 import { addDays, formatRo } from "@/lib/dates";
-import {
-  LIQUIDATION_CHECKLIST,
-  LIQUIDATION_DEBTS,
-  lastWorkedDay,
-  leaveEarned,
-  suspendedOn,
-  suspensionReason,
-  terminationBasis,
-  type TerminationCategory,
-} from "@/lib/employment-events";
+import { LIQUIDATION_CHECKLIST, LIQUIDATION_DEBTS, lastWorkedDay, leaveEarned, suspendedOn, suspensionReason, terminationBasis, type TerminationCategory } from "@/lib/employment-events";
 import { companyHolidays } from "@/lib/holidays";
 import { fullName } from "@/lib/personnel-labels";
 import { applyDueEvents } from "./contract-status";
 import { dateField, optional } from "./personnel-input";
 import { errorsOf, todayIso, type FieldErrors, type Result } from "./personnel";
 
-const fail = (
-  fieldErrors: FieldErrors,
-): { ok: false; fieldErrors: FieldErrors } => ({ ok: false, fieldErrors });
+const fail = (fieldErrors: FieldErrors): { ok: false; fieldErrors: FieldErrors } => ({ ok: false, fieldErrors });
 
 // Suspension, resumption and termination of a contract (SPEC §6.5).
 
@@ -56,18 +39,10 @@ const suspensionInput = z.object({
   note: optional(text(500)),
 });
 
-export async function suspendContract(
-  actor: AuditActor,
-  companyId: string,
-  contractId: string,
-  raw: Record<string, unknown>,
-  today = todayIso(),
-): Promise<Result<{ suspensionId: string }>> {
+export async function suspendContract(actor: AuditActor, companyId: string, contractId: string, raw: Record<string, unknown>, today = todayIso()): Promise<Result<{ suspensionId: string }>> {
   const parsed = parseSuspension(raw);
   if (!parsed.ok) return parsed;
-  return withContext({ companyId }, (tx) =>
-    suspendIn(tx, actor, companyId, contractId, parsed.values, today),
-  );
+  return withContext({ companyId }, (tx) => suspendIn(tx, actor, companyId, contractId, parsed.values, today));
 }
 
 type SuspensionValues = {
@@ -87,28 +62,17 @@ export async function suspendIn(
   { reason, title, article, legal, d }: SuspensionValues,
   today: string,
 ): Promise<Result<{ suspensionId: string }>> {
-  const [c] = await tx
-    .select()
-    .from(contract)
-    .where(eq(contract.id, contractId));
+  const [c] = await tx.select().from(contract).where(eq(contract.id, contractId));
   if (!c) return fail({ _form: ["Contractul nu există."] });
-  if (c.status === "terminated")
-    return fail({ _form: ["Contractul este încetat."] });
+  if (c.status === "terminated") return fail({ _form: ["Contractul este încetat."] });
   if (d.startDate < c.startDate)
     return fail({
-      startDate: [
-        "Suspendarea nu poate începe înainte de începerea activității.",
-      ],
+      startDate: ["Suspendarea nu poate începe înainte de începerea activității."],
     });
-  const existing = await tx
-    .select()
-    .from(suspension)
-    .where(eq(suspension.contractId, contractId));
+  const existing = await tx.select().from(suspension).where(eq(suspension.contractId, contractId));
   const newEnd = d.plannedEndDate ?? "9999-12-31";
   const overlaps = existing.some((s) => {
-    const end = s.resumedOn
-      ? addDays(s.resumedOn, -1)
-      : (s.plannedEndDate ?? "9999-12-31");
+    const end = s.resumedOn ? addDays(s.resumedOn, -1) : (s.plannedEndDate ?? "9999-12-31");
     return d.startDate <= end && s.startDate <= newEnd;
   });
   if (overlaps)
@@ -145,11 +109,7 @@ export async function suspendIn(
 }
 
 /** Validates a suspension the way the form does; returns the values for suspendIn. */
-export function parseSuspension(
-  raw: Record<string, unknown>,
-):
-  | { ok: true; values: SuspensionValues }
-  | { ok: false; fieldErrors: FieldErrors } {
+export function parseSuspension(raw: Record<string, unknown>): { ok: true; values: SuspensionValues } | { ok: false; fieldErrors: FieldErrors } {
   const parsed = suspensionInput.safeParse(raw);
   if (!parsed.success) return fail(errorsOf(parsed.error));
   const d = parsed.data;
@@ -162,8 +122,7 @@ export function parseSuspension(
   if (!title) errors.title = ["Completați motivul (apare în decizie)."];
   if (!legal) errors.legalBasis = ["Completați temeiul legal."];
   if (!article) errors.article = ["Completați articolul."];
-  if (d.plannedEndDate && d.plannedEndDate < d.startDate)
-    errors.plannedEndDate = ["Data de final este înainte de data de început."];
+  if (d.plannedEndDate && d.plannedEndDate < d.startDate) errors.plannedEndDate = ["Data de final este înainte de data de început."];
   if (Object.keys(errors).length) return fail(errors);
   return {
     ok: true,
@@ -172,42 +131,20 @@ export function parseSuspension(
 }
 
 /** Ends a suspension: `resumedOn` is the first day back at work. */
-export async function endSuspension(
-  actor: AuditActor,
-  companyId: string,
-  suspensionId: string,
-  resumedOn: string,
-  today = todayIso(),
-): Promise<Result> {
-  if (!dateField().safeParse(resumedOn).success)
-    return fail({ resumedOn: ["Introduceți data reluării activității."] });
-  return withContext({ companyId }, (tx) =>
-    endSuspensionIn(tx, actor, companyId, suspensionId, resumedOn, today),
-  );
+export async function endSuspension(actor: AuditActor, companyId: string, suspensionId: string, resumedOn: string, today = todayIso()): Promise<Result> {
+  if (!dateField().safeParse(resumedOn).success) return fail({ resumedOn: ["Introduceți data reluării activității."] });
+  return withContext({ companyId }, (tx) => endSuspensionIn(tx, actor, companyId, suspensionId, resumedOn, today));
 }
 
 /** Inside the caller's transaction (also used by the Excel import). */
-export async function endSuspensionIn(
-  tx: Tx,
-  actor: AuditActor,
-  companyId: string,
-  suspensionId: string,
-  resumedOn: string,
-  today: string,
-): Promise<Result> {
-  const [s] = await tx
-    .select()
-    .from(suspension)
-    .where(eq(suspension.id, suspensionId));
+export async function endSuspensionIn(tx: Tx, actor: AuditActor, companyId: string, suspensionId: string, resumedOn: string, today: string): Promise<Result> {
+  const [s] = await tx.select().from(suspension).where(eq(suspension.id, suspensionId));
   if (!s) return fail({ _form: ["Suspendarea nu există."] });
   if (resumedOn <= s.startDate)
     return fail({
       resumedOn: ["Reluarea trebuie să fie după începutul suspendării."],
     });
-  await tx
-    .update(suspension)
-    .set({ resumedOn })
-    .where(eq(suspension.id, suspensionId));
+  await tx.update(suspension).set({ resumedOn }).where(eq(suspension.id, suspensionId));
   await applyDueEvents(tx, today);
   await recordAudit(tx, actor, {
     companyId,
@@ -224,9 +161,7 @@ export async function endSuspensionIn(
 const terminationInput = z.object({
   basisCode: z.string().min(1, "Alegeți temeiul legal."),
   legalBasis: optional(text(500)),
-  category: optional(
-    z.enum(["voluntary", "employer", "law"], "Alegeți categoria."),
-  ),
+  category: optional(z.enum(["voluntary", "employer", "law"], "Alegeți categoria.")),
   terminationDate: dateField("Introduceți data încetării."),
   requestNo: optional(text(50)),
   requestDate: optional(dateField()),
@@ -240,16 +175,9 @@ const terminationInput = z.object({
 });
 
 /** Values the termination form starts from: dates, leave balance, holidays for the live calculation. */
-export async function terminationDefaults(
-  companyId: string,
-  contractId: string,
-  today = todayIso(),
-) {
+export async function terminationDefaults(companyId: string, contractId: string, today = todayIso()) {
   return withContext({ companyId }, async (tx) => {
-    const [c] = await tx
-      .select()
-      .from(contract)
-      .where(eq(contract.id, contractId));
+    const [c] = await tx.select().from(contract).where(eq(contract.id, contractId));
     if (!c) return null;
     const overrides = await tx
       .select({
@@ -259,34 +187,20 @@ export async function terminationDefaults(
       })
       .from(holidayOverride);
     const year = Number(today.slice(0, 4));
-    const holidays = [year - 1, year, year + 1].flatMap((y) =>
-      companyHolidays(y, overrides).map((h) => h.date),
-    );
+    const holidays = [year - 1, year, year + 1].flatMap((y) => companyHolidays(y, overrides).map((h) => h.date));
     return {
       contract: c,
       holidays,
-      leaveDueToday: leaveEarned(
-        c.annualLeaveDays,
-        c.startDate,
-        lastWorkedDay(today),
-      ),
+      leaveDueToday: leaveEarned(c.annualLeaveDays, c.startDate, lastWorkedDay(today)),
     };
   });
 }
 
-export async function terminateContract(
-  actor: AuditActor,
-  companyId: string,
-  contractId: string,
-  raw: Record<string, unknown>,
-  today = todayIso(),
-): Promise<Result<{ terminationId: string }>> {
+export async function terminateContract(actor: AuditActor, companyId: string, contractId: string, raw: Record<string, unknown>, today = todayIso()): Promise<Result<{ terminationId: string }>> {
   const parsed = parseTermination(raw);
   if (!parsed.ok) return parsed;
   try {
-    return await withContext({ companyId }, (tx) =>
-      terminateIn(tx, actor, companyId, contractId, parsed.values, today),
-    );
+    return await withContext({ companyId }, (tx) => terminateIn(tx, actor, companyId, contractId, parsed.values, today));
   } catch (err) {
     const e = err as { code?: string; cause?: { code?: string } };
     if (e?.code === "23505" || e?.cause?.code === "23505")
@@ -305,27 +219,18 @@ type TerminationValues = {
 };
 
 /** Validates a termination the way the form does; returns the values for terminateIn. */
-export function parseTermination(
-  raw: Record<string, unknown>,
-):
-  | { ok: true; values: TerminationValues }
-  | { ok: false; fieldErrors: FieldErrors } {
+export function parseTermination(raw: Record<string, unknown>): { ok: true; values: TerminationValues } | { ok: false; fieldErrors: FieldErrors } {
   const parsed = terminationInput.safeParse(raw);
   if (!parsed.success) return fail(errorsOf(parsed.error));
   const d = parsed.data;
   const basis = terminationBasis(d.basisCode);
   if (!basis) return fail({ basisCode: ["Temei necunoscut."] });
   const legal = basis.code === "other" ? d.legalBasis : basis.legal;
-  const category: TerminationCategory | undefined =
-    basis.code === "other" ? d.category : basis.category;
+  const category: TerminationCategory | undefined = basis.code === "other" ? d.category : basis.category;
   const errors: FieldErrors = {};
   if (!legal) errors.legalBasis = ["Scrieți temeiul legal (apare în decizie)."];
-  if (!category)
-    errors.category = [
-      "Alegeți categoria (folosită în raportul de fluctuație).",
-    ];
-  if (basis.usesNotice && !d.requestDate)
-    errors.requestDate = ["La demisie, introduceți data cererii."];
+  if (!category) errors.category = ["Alegeți categoria (folosită în raportul de fluctuație)."];
+  if (basis.usesNotice && !d.requestDate) errors.requestDate = ["La demisie, introduceți data cererii."];
   if (Object.keys(errors).length) return fail(errors);
   return { ok: true, values: { basis, legal: legal!, category: category!, d } };
 }
@@ -339,18 +244,12 @@ export async function terminateIn(
   { basis, legal, category, d }: TerminationValues,
   today: string,
 ): Promise<Result<{ terminationId: string }>> {
-  const [c] = await tx
-    .select()
-    .from(contract)
-    .where(eq(contract.id, contractId));
+  const [c] = await tx.select().from(contract).where(eq(contract.id, contractId));
   if (!c) return fail({ _form: ["Contractul nu există."] });
-  if (c.status === "terminated")
-    return fail({ _form: ["Contractul este deja încetat."] });
+  if (c.status === "terminated") return fail({ _form: ["Contractul este deja încetat."] });
   if (d.terminationDate <= c.startDate)
     return fail({
-      terminationDate: [
-        "Data încetării trebuie să fie după data începerii activității.",
-      ],
+      terminationDate: ["Data încetării trebuie să fie după data începerii activității."],
     });
   const [row] = await tx
     .insert(termination)
@@ -388,12 +287,7 @@ export async function terminateIn(
 }
 
 /** Liquidation checklist, manual debts and figures (SPEC §6.5). */
-export async function updateLiquidation(
-  actor: AuditActor,
-  companyId: string,
-  terminationId: string,
-  raw: Record<string, unknown>,
-): Promise<Result> {
+export async function updateLiquidation(actor: AuditActor, companyId: string, terminationId: string, raw: Record<string, unknown>): Promise<Result> {
   const numbers = z
     .object({
       leaveDue: days("CO cuvenit"),
@@ -405,8 +299,7 @@ export async function updateLiquidation(
       note: optional(text(1000)),
     })
     .safeParse(raw);
-  if (!numbers.success)
-    return { ok: false, fieldErrors: errorsOf(numbers.error) };
+  if (!numbers.success) return { ok: false, fieldErrors: errorsOf(numbers.error) };
   const debts: Record<string, string> = {};
   const errors: Record<string, string[]> = {};
   for (const { key } of LIQUIDATION_DEBTS) {
@@ -418,14 +311,9 @@ export async function updateLiquidation(
     else debts[key] = v;
   }
   if (Object.keys(errors).length) return { ok: false, fieldErrors: errors };
-  const checklist = Object.fromEntries(
-    LIQUIDATION_CHECKLIST.map(({ key }) => [key, raw[`check_${key}`] === "on"]),
-  );
+  const checklist = Object.fromEntries(LIQUIDATION_CHECKLIST.map(({ key }) => [key, raw[`check_${key}`] === "on"]));
   return withContext({ companyId }, async (tx) => {
-    const [t] = await tx
-      .select()
-      .from(termination)
-      .where(eq(termination.id, terminationId));
+    const [t] = await tx.select().from(termination).where(eq(termination.id, terminationId));
     if (!t) return fail({ _form: ["Încetarea nu există."] });
     const { note, ...figures } = numbers.data;
     await tx
@@ -444,23 +332,12 @@ export async function updateLiquidation(
 }
 
 /** Undo a termination recorded by mistake: the contract becomes active again. */
-export async function cancelTermination(
-  actor: AuditActor,
-  companyId: string,
-  terminationId: string,
-  today = todayIso(),
-) {
+export async function cancelTermination(actor: AuditActor, companyId: string, terminationId: string, today = todayIso()) {
   await withContext({ companyId }, async (tx) => {
-    const [t] = await tx
-      .select()
-      .from(termination)
-      .where(eq(termination.id, terminationId));
+    const [t] = await tx.select().from(termination).where(eq(termination.id, terminationId));
     if (!t) return;
     await tx.delete(termination).where(eq(termination.id, terminationId));
-    await tx
-      .update(contract)
-      .set({ status: "active", updatedAt: new Date() })
-      .where(eq(contract.id, t.contractId));
+    await tx.update(contract).set({ status: "active", updatedAt: new Date() }).where(eq(contract.id, t.contractId));
     await applyDueEvents(tx, today);
     await recordAudit(tx, actor, {
       companyId,
@@ -472,23 +349,11 @@ export async function cancelTermination(
   });
 }
 
-export async function eventsOfPerson(
-  companyId: string,
-  contractIds: string[],
-  today = todayIso(),
-) {
+export async function eventsOfPerson(companyId: string, contractIds: string[], today = todayIso()) {
   if (!contractIds.length) return { suspensions: [], terminations: [] };
   return withContext({ companyId }, async (tx) => {
-    const suspensions = await tx
-      .select()
-      .from(suspension)
-      .where(inArray(suspension.contractId, contractIds))
-      .orderBy(desc(suspension.startDate));
-    const terminations = await tx
-      .select()
-      .from(termination)
-      .where(inArray(termination.contractId, contractIds))
-      .orderBy(asc(termination.terminationDate));
+    const suspensions = await tx.select().from(suspension).where(inArray(suspension.contractId, contractIds)).orderBy(desc(suspension.startDate));
+    const terminations = await tx.select().from(termination).where(inArray(termination.contractId, contractIds)).orderBy(asc(termination.terminationDate));
     return {
       suspensions: suspensions.map((s) => ({
         ...s,

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as s from "../src/db/schema";
 import { addDays } from "../src/lib/dates";
+import { LIQUIDATION_CHECKLIST, leaveEarned, proposedResignationDate, SUSPENSION_REASONS, TERMINATION_BASES } from "../src/lib/employment-events";
 import { DEFAULT_DOCUMENT_CATEGORIES } from "../src/lib/personnel-labels";
 import { probationEndDate, probationRule } from "../src/lib/probation";
 import { makeCnp } from "../src/lib/validation/cnp";
@@ -54,11 +55,11 @@ export async function seedPersonnel(db: Db, companyId: string, opts: { which: "a
   const schedules =
     opts.which === "alfa"
       ? [
-          { name: "L–V 9–17", kind: "fixed" as const, hoursPerDay: 8, description: "Luni–vineri, 8 ore" },
+          { name: "L–V 9–17", kind: "fixed" as const, hoursPerDay: 8, description: "Luni–vineri, 8 ore", startTime: "09:00", endTime: "17:30", breakMinutes: 30, workDays: "luni până vineri" },
           { name: "Ture 12/24 depozit", kind: "shifts" as const, hoursPerDay: 12, description: "12 ore lucru / 24 libere" },
           { name: "Program individual", kind: "individual" as const, hoursPerDay: 8, description: "Stabilit lunar de manager" },
         ]
-      : [{ name: "L–V 9–18", kind: "fixed" as const, hoursPerDay: 8, description: "Luni–vineri, cu o oră pauză" }];
+      : [{ name: "L–V 9–18", kind: "fixed" as const, hoursPerDay: 8, description: "Luni–vineri, cu o oră pauză", startTime: "09:00", endTime: "18:00", breakMinutes: 60, workDays: "luni până vineri" }];
   const sched = await db.insert(s.workSchedule).values(schedules.map((x) => ({ ...x, companyId }))).returning();
 
   const depts = await db.select().from(s.department).where(eq(s.department.companyId, companyId));
@@ -197,7 +198,25 @@ export async function seedPersonnel(db: Db, companyId: string, opts: { which: "a
   for (const e of list) {
     if (e.terminated) {
       // Re-hired person: an ended contract (stage 3 adds the termination record) and a new one.
-      await insertContract(e, { status: "terminated", startDate: e.start, endDate: null });
+      const old = await insertContract(e, { status: "terminated", startDate: e.start, endDate: null });
+      const ended = rel(-400);
+      const resigned = TERMINATION_BASES.find((b) => b.code === "art81_1")!;
+      await db.insert(s.termination).values({
+        companyId,
+        contractId: old.id,
+        terminationDate: ended,
+        lastWorkedDay: addDays(ended, -1),
+        basisCode: resigned.code,
+        legalBasis: resigned.legal,
+        category: resigned.category,
+        requestNo: "112",
+        requestDate: addDays(ended, -30),
+        leaveDue: 3,
+        leaveTaken: 3,
+        checklist: Object.fromEntries(LIQUIDATION_CHECKLIST.map((c) => [c.key, true])),
+        createdByName: opts.actorName,
+        appliedAt: new Date(`${ended}T06:00:00Z`),
+      });
       await insertContract({ ...e, terminated: false }, { startDate: rel(-200), number: "R1" });
       continue;
     }
@@ -243,6 +262,44 @@ export async function seedPersonnel(db: Db, companyId: string, opts: { which: "a
     // Concurrent job: the accountant also works 4 h/day as sales analyst.
     const c1 = alfa.find((e) => e.key === "c1")!;
     await insertContract({ ...c1, job: "Analist vânzări", cor: "263102", dept: "Vânzări", team: "Vânzări B2B", manager: "mihai", salary: 2600, part: 4, cc: "CC200", history: undefined }, { startDate: "2024-01-08" });
+
+    // Stage 3 events: an unpaid leave in progress, a past childcare leave and a resignation in its notice period.
+    const contractOf = async (key: string) => (await db.select().from(s.contract).where(eq(s.contract.personId, personIds.get(key)!)))[0];
+    const r3 = await contractOf("r3");
+    const unpaid = SUSPENSION_REASONS.find((r) => r.code === "unpaid_leave")!;
+    await db.insert(s.suspension).values({ companyId, contractId: r3.id, reasonCode: unpaid.code, title: unpaid.title, article: unpaid.article, legalBasis: unpaid.legal, startDate: rel(-10), plannedEndDate: rel(20), requestNo: "57", requestDate: rel(-25), createdByName: opts.actorName });
+    await db.update(s.contract).set({ status: "suspended" }).where(eq(s.contract.id, r3.id));
+    const b2b2 = await contractOf("b2b2");
+    const child = SUSPENSION_REASONS.find((r) => r.code === "child_care")!;
+    await db.insert(s.suspension).values({ companyId, contractId: b2b2.id, reasonCode: child.code, title: child.title, article: child.article, legalBasis: child.legal, startDate: "2023-09-01", plannedEndDate: "2025-08-21", resumedOn: "2025-08-22", createdByName: opts.actorName });
+    const a1 = await contractOf("a1");
+    const resignation = TERMINATION_BASES.find((b) => b.code === "art81_1")!;
+    const requestDate = rel(-5);
+    const terminationDate = proposedResignationDate(requestDate, a1.noticeResignationDays, isHoliday);
+    await db.insert(s.termination).values({
+      companyId,
+      contractId: a1.id,
+      terminationDate,
+      lastWorkedDay: addDays(terminationDate, -1),
+      basisCode: resignation.code,
+      legalBasis: resignation.legal,
+      category: resignation.category,
+      requestNo: "61",
+      requestDate,
+      leaveDue: leaveEarned(a1.annualLeaveDays, a1.startDate, addDays(terminationDate, -1)),
+      leaveTaken: 6,
+      createdByName: opts.actorName,
+    });
+
+    // Company document values and a few register entries.
+    await db.insert(s.documentSetting).values({ companyId, values: { data_plata_salariu: "ziua de 12 a lunii următoare", emitent_titlu: "DIRECTORULUI GENERAL" } });
+    const [incoming] = await db.insert(s.register).values({ companyId, kind: "incoming", startNumber: 1 }).returning();
+    const [outgoing] = await db.insert(s.register).values({ companyId, kind: "outgoing", startNumber: 300 }).returning();
+    await db.insert(s.registerEntry).values([
+      { companyId, registerId: incoming.id, number: 57, entryDate: rel(-25), subject: "Cerere concediu fără plată", counterpart: "Preda Roxana", personId: personIds.get("r3"), createdByName: opts.actorName },
+      { companyId, registerId: incoming.id, number: 61, entryDate: requestDate, subject: "Cerere de demisie", counterpart: "Dinu Laura", personId: personIds.get("a1"), createdByName: opts.actorName },
+      { companyId, registerId: outgoing.id, number: 300, entryDate: rel(-3), subject: "Răspuns solicitare ITM", counterpart: "ITM București", createdByName: opts.actorName },
+    ]);
 
     // A medical fitness certificate that expires soon, in private storage.
     const key = crypto.randomUUID();

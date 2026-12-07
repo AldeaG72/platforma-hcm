@@ -5,13 +5,7 @@ import { withContext, type Tx } from "@/db/context";
 import { contract, dependent, importBatch, person } from "@/db/schema";
 import { diffFields, recordAudit, type AuditActor } from "@/lib/audit";
 import { formatRo } from "@/lib/dates";
-import {
-  lastWorkedDay,
-  leaveEarned,
-  SUSPENSION_REASONS,
-  TERMINATION_BASES,
-  TERMINATION_CATEGORY_LABELS,
-} from "@/lib/employment-events";
+import { lastWorkedDay, leaveEarned, SUSPENSION_REASONS, TERMINATION_BASES, TERMINATION_CATEGORY_LABELS } from "@/lib/employment-events";
 import { createsCycle } from "@/lib/hierarchy";
 import {
   DEPENDENT_RELATIONS,
@@ -27,29 +21,9 @@ import {
   CONTRACT_FIELDS,
 } from "@/lib/personnel-labels";
 import { normaliseCnp } from "@/lib/validation/cnp";
-import {
-  changeContractIn,
-  getLookups,
-  InputError,
-  insertContractRow,
-  todayIso,
-  type FieldErrors,
-  type Lookups,
-} from "./personnel";
-import {
-  endSuspensionIn,
-  parseSuspension,
-  parseTermination,
-  suspendIn,
-  terminateIn,
-} from "./employment-events";
-import {
-  contractChangeInput,
-  contractInput,
-  dependentInput,
-  FIXED_TERM_REASONS,
-  personInput,
-} from "./personnel-input";
+import { changeContractIn, getLookups, InputError, insertContractRow, todayIso, type FieldErrors, type Lookups } from "./personnel";
+import { endSuspensionIn, parseSuspension, parseTermination, suspendIn, terminateIn } from "./employment-events";
+import { contractChangeInput, contractInput, dependentInput, FIXED_TERM_REASONS, personInput } from "./personnel-input";
 import type { ContractInput } from "./personnel-input";
 import { probationRule } from "@/lib/probation";
 
@@ -241,10 +215,7 @@ const SHEETS = {
 } as const;
 export const EXAMPLE_MARK = "EXEMPLU";
 
-const reverse = (labels: Record<string, string>) =>
-  Object.fromEntries(
-    Object.entries(labels).map(([k, v]) => [v.toLowerCase(), k]),
-  );
+const reverse = (labels: Record<string, string>) => Object.fromEntries(Object.entries(labels).map(([k, v]) => [v.toLowerCase(), k]));
 
 function lists(l: Lookups): Record<string, string[]> {
   return {
@@ -271,13 +242,7 @@ function lists(l: Lookups): Record<string, string[]> {
 
 // ------------------------------------------------------------------ template / export
 
-function addSheet(
-  wb: ExcelJS.Workbook,
-  name: string,
-  cols: Col[],
-  listRefs: Record<string, string>,
-  rows: Record<string, unknown>[],
-) {
+function addSheet(wb: ExcelJS.Workbook, name: string, cols: Col[], listRefs: Record<string, string>, rows: Record<string, unknown>[]) {
   const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
   ws.columns = cols.map((c) => ({
     header: c.header,
@@ -311,13 +276,9 @@ function addSheet(
   return ws;
 }
 
-const toExcelDate = (d: string | null | undefined) =>
-  d ? new Date(`${d}T00:00:00Z`) : null;
+const toExcelDate = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`) : null);
 
-export async function buildWorkbook(
-  companyId: string,
-  opts: { withData: boolean },
-) {
+export async function buildWorkbook(companyId: string, opts: { withData: boolean }) {
   const l = await getLookups(companyId);
   const wb = new ExcelJS.Workbook();
   wb.creator = "Platforma HCM";
@@ -352,18 +313,14 @@ export async function buildWorkbook(
     listSheet.getCell(1, col).value = key;
     values.forEach((v, j) => (listSheet.getCell(j + 2, col).value = v));
     const letter = listSheet.getColumn(col).letter;
-    if (values.length)
-      refs[key] = `Liste!$${letter}$2:$${letter}$${values.length + 1}`;
+    if (values.length) refs[key] = `Liste!$${letter}$2:$${letter}$${values.length + 1}`;
   });
 
   let personRows: Record<string, unknown>[] = [];
   let contractRows: Record<string, unknown>[] = [];
   let dependentRows: Record<string, unknown>[] = [];
   if (opts.withData) {
-    ({ personRows, contractRows, dependentRows } = await exportRows(
-      companyId,
-      l,
-    ));
+    ({ personRows, contractRows, dependentRows } = await exportRows(companyId, l));
   } else {
     personRows = [
       {
@@ -406,8 +363,7 @@ export async function buildWorkbook(
   addSheet(wb, SHEETS.persons, PERSON_COLS, refs, personRows);
   addSheet(wb, SHEETS.contracts, CONTRACT_COLS, refs, contractRows);
   addSheet(wb, SHEETS.dependents, DEPENDENT_COLS, refs, dependentRows);
-  const example = (rows: Record<string, unknown>[]) =>
-    opts.withData ? [] : rows;
+  const example = (rows: Record<string, unknown>[]) => (opts.withData ? [] : rows);
   addSheet(
     wb,
     SHEETS.changes,
@@ -461,34 +417,16 @@ export async function buildWorkbook(
 
 async function exportRows(companyId: string, l: Lookups) {
   return withContext({ companyId }, async (tx) => {
-    const persons = await tx
-      .select()
-      .from(person)
-      .orderBy(asc(person.lastName), asc(person.firstName));
-    const contracts = await tx
-      .select()
-      .from(contract)
-      .orderBy(asc(contract.startDate));
+    const persons = await tx.select().from(person).orderBy(asc(person.lastName), asc(person.firstName));
+    const contracts = await tx.select().from(contract).orderBy(asc(contract.startDate));
     const deps = await tx.select().from(dependent);
     const byId = new Map(persons.map((p) => [p.id, p]));
     const firstMarca = new Map<string, string>();
-    for (const c of contracts)
-      if (!firstMarca.has(c.personId)) firstMarca.set(c.personId, c.employeeNo);
-    const personRef = (id: string) =>
-      byId.get(id)?.cnp ?? firstMarca.get(id) ?? "";
-    const name = <T extends { id: string }>(
-      list: T[],
-      id: string | null,
-      f: (x: T) => string,
-    ) =>
-      id
-        ? list.find((x) => x.id === id)
-          ? f(list.find((x) => x.id === id)!)
-          : ""
-        : "";
+    for (const c of contracts) if (!firstMarca.has(c.personId)) firstMarca.set(c.personId, c.employeeNo);
+    const personRef = (id: string) => byId.get(id)?.cnp ?? firstMarca.get(id) ?? "";
+    const name = <T extends { id: string }>(list: T[], id: string | null, f: (x: T) => string) => (id ? (list.find((x) => x.id === id) ? f(list.find((x) => x.id === id)!) : "") : "");
     const dateCols = (cols: Col[], row: Record<string, unknown>) => {
-      for (const c of cols)
-        if (c.date) row[c.key] = toExcelDate(row[c.key] as string | null);
+      for (const c of cols) if (c.date) row[c.key] = toExcelDate(row[c.key] as string | null);
       return row;
     };
     return {
@@ -516,9 +454,7 @@ async function exportRows(companyId: string, l: Lookups) {
           mealTicketValue: c.mealTicketValue ? Number(c.mealTicketValue) : null,
         }),
       ),
-      dependentRows: deps.map((d) =>
-        dateCols(DEPENDENT_COLS, { ...d, employee: personRef(d.personId) }),
-      ),
+      dependentRows: deps.map((d) => dateCols(DEPENDENT_COLS, { ...d, employee: personRef(d.personId) })),
     };
   });
 }
@@ -555,9 +491,7 @@ function readSheet(wb: ExcelJS.Workbook, name: string, cols: Col[]) {
       missing: true,
       rows: [] as { row: number; values: Record<string, string> }[],
     };
-  const header = (ws.getRow(1).values as ExcelJS.CellValue[]).map((v) =>
-    cellText(v),
-  );
+  const header = (ws.getRow(1).values as ExcelJS.CellValue[]).map((v) => cellText(v));
   const index = new Map(cols.map((c) => [c.key, header.indexOf(c.header)]));
   const rows: { row: number; values: Record<string, string> }[] = [];
   ws.eachRow((r, rowNumber) => {
@@ -640,20 +574,10 @@ export type ImportCheck = {
   summary: ImportSummary;
 };
 
-const PERSON_LABEL = Object.fromEntries(
-  PERSON_COLS.map((c) => [c.key, c.header]),
-);
-const CONTRACT_LABEL = Object.fromEntries(
-  CONTRACT_COLS.map((c) => [c.key, c.header]),
-);
+const PERSON_LABEL = Object.fromEntries(PERSON_COLS.map((c) => [c.key, c.header]));
+const CONTRACT_LABEL = Object.fromEntries(CONTRACT_COLS.map((c) => [c.key, c.header]));
 
-export async function checkImport(
-  actor: AuditActor,
-  companyId: string,
-  fileName: string,
-  bytes: ArrayBuffer,
-  today = todayIso(),
-): Promise<ImportCheck> {
+export async function checkImport(actor: AuditActor, companyId: string, fileName: string, bytes: ArrayBuffer, today = todayIso()): Promise<ImportCheck> {
   const wb = new ExcelJS.Workbook();
   const errors: ImportIssue[] = [];
   const plan: ImportPlan = {
@@ -685,8 +609,7 @@ export async function checkImport(
     errors.push({
       sheet: "—",
       row: 0,
-      message:
-        "Fișierul nu poate fi citit. Folosiți modelul descărcat din platformă (.xlsx).",
+      message: "Fișierul nu poate fi citit. Folosiți modelul descărcat din platformă (.xlsx).",
     });
     return empty;
   }
@@ -695,11 +618,7 @@ export async function checkImport(
   const depsSheet = readSheet(wb, SHEETS.dependents, DEPENDENT_COLS);
   const changesSheet = readSheet(wb, SHEETS.changes, CHANGE_COLS);
   const suspensionsSheet = readSheet(wb, SHEETS.suspensions, SUSPENSION_COLS);
-  const terminationsSheet = readSheet(
-    wb,
-    SHEETS.terminations,
-    TERMINATION_COLS,
-  );
+  const terminationsSheet = readSheet(wb, SHEETS.terminations, TERMINATION_COLS);
   for (const [name, s] of [
     [SHEETS.persons, personsSheet],
     [SHEETS.contracts, contractsSheet],
@@ -718,16 +637,13 @@ export async function checkImport(
     persons: await tx.select().from(person),
     contracts: await tx.select().from(contract),
   }));
-  const dbPersonByCnp = new Map(
-    db.persons.filter((p) => p.cnp).map((p) => [p.cnp!, p]),
-  );
+  const dbPersonByCnp = new Map(db.persons.filter((p) => p.cnp).map((p) => [p.cnp!, p]));
   const dbContractByMarca = new Map(db.contracts.map((c) => [c.employeeNo, c]));
 
   // ---- persons: key = CNP, or "M:<marca>" for foreigners without CNP
   const fileKeys = new Set<string>();
   for (const { row, values } of personsSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.persons, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.persons, row, message });
     const cnp = values.cnp ? normaliseCnp(values.cnp) : "";
     const key = cnp || (values.foreignKey ? `M:${values.foreignKey}` : "");
     if (!key) {
@@ -741,31 +657,13 @@ export async function checkImport(
     fileKeys.add(key);
     const parsed = personInput.safeParse({ ...values, cnp });
     if (!parsed.success) {
-      for (const i of parsed.error.issues)
-        issue(`${PERSON_LABEL[String(i.path[0])] ?? i.path[0]}: ${i.message}`);
+      for (const i of parsed.error.issues) issue(`${PERSON_LABEL[String(i.path[0])] ?? i.path[0]}: ${i.message}`);
       continue;
     }
-    const existing = cnp
-      ? dbPersonByCnp.get(cnp)
-      : db.persons.find(
-          (p) =>
-            !p.cnp &&
-            db.contracts.some(
-              (c) => c.personId === p.id && c.employeeNo === values.foreignKey,
-            ),
-        );
+    const existing = cnp ? dbPersonByCnp.get(cnp) : db.persons.find((p) => !p.cnp && db.contracts.some((c) => c.personId === p.id && c.employeeNo === values.foreignKey));
     const data = parsed.data as Record<string, unknown>;
     const overwrites = existing
-      ? Object.entries(
-          diffFields(
-            existing as Record<string, unknown>,
-            data,
-            Object.keys(data),
-          ),
-        ).map(
-          ([k, v]) =>
-            `${PERSON_LABEL[k] ?? k}: ${v.old ?? "—"} → ${v.new ?? "—"}`,
-        )
+      ? Object.entries(diffFields(existing as Record<string, unknown>, data, Object.keys(data))).map(([k, v]) => `${PERSON_LABEL[k] ?? k}: ${v.old ?? "—"} → ${v.new ?? "—"}`)
       : [];
     plan.persons.push({
       key,
@@ -781,11 +679,7 @@ export async function checkImport(
   const contractMarcaToKey = new Map<string, string>();
   for (const { values } of contractsSheet.rows) {
     const cnp = values.cnp ? normaliseCnp(values.cnp) : "";
-    if (values.employeeNo)
-      contractMarcaToKey.set(
-        values.employeeNo,
-        cnp || `M:${values.employeeNo}`,
-      );
+    if (values.employeeNo) contractMarcaToKey.set(values.employeeNo, cnp || `M:${values.employeeNo}`);
   }
   const resolvePerson = (ref: string): string | null => {
     const r = normaliseCnp(ref);
@@ -793,18 +687,12 @@ export async function checkImport(
     if (fileKeys.has(r) || dbPersonByCnp.has(r)) return r;
     if (fileKeys.has(`M:${r}`)) return `M:${r}`;
     const fromFile = contractMarcaToKey.get(r);
-    if (fromFile && (fileKeys.has(fromFile) || dbPersonByCnp.has(fromFile)))
-      return fromFile;
+    if (fromFile && (fileKeys.has(fromFile) || dbPersonByCnp.has(fromFile))) return fromFile;
     const c = dbContractByMarca.get(r);
     if (c) return `ID:${c.personId}`;
     return null;
   };
-  const keyToDbId = (key: string) =>
-    key.startsWith("ID:")
-      ? key.slice(3)
-      : (dbPersonByCnp.get(key)?.id ??
-        plan.persons.find((p) => p.key === key)?.existingId ??
-        null);
+  const keyToDbId = (key: string) => (key.startsWith("ID:") ? key.slice(3) : (dbPersonByCnp.get(key)?.id ?? plan.persons.find((p) => p.key === key)?.existingId ?? null));
 
   // ---- contracts
   const reverseLists = {
@@ -813,28 +701,14 @@ export async function checkImport(
     normType: { ...reverse(NORM_LABELS), întreagă: "full", parțială: "part" },
     workMode: reverse(WORK_MODE_LABELS),
   };
-  const byName = <T extends { id: string; name: string }>(
-    list: T[],
-    value: string,
-  ) => list.find((x) => x.name.toLowerCase() === value.toLowerCase());
+  const byName = <T extends { id: string; name: string }>(list: T[], value: string) => list.find((x) => x.name.toLowerCase() === value.toLowerCase());
   const seenMarca = new Set<string>();
   for (const { row, values } of contractsSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.contracts, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.contracts, row, message });
     const cnp = values.cnp ? normaliseCnp(values.cnp) : "";
-    const personKey = cnp
-      ? fileKeys.has(cnp) || dbPersonByCnp.has(cnp)
-        ? cnp
-        : null
-      : fileKeys.has(`M:${values.employeeNo}`)
-        ? `M:${values.employeeNo}`
-        : null;
+    const personKey = cnp ? (fileKeys.has(cnp) || dbPersonByCnp.has(cnp) ? cnp : null) : fileKeys.has(`M:${values.employeeNo}`) ? `M:${values.employeeNo}` : null;
     if (!personKey) {
-      issue(
-        cnp
-          ? `Persoana cu CNP ${cnp} nu există nici în foaia Angajați, nici în platformă.`
-          : "Lipsește CNP-ul angajatului (sau rândul din Angajați pentru străinul cu această marcă).",
-      );
+      issue(cnp ? `Persoana cu CNP ${cnp} nu există nici în foaia Angajați, nici în platformă.` : "Lipsește CNP-ul angajatului (sau rândul din Angajați pentru străinul cu această marcă).");
       continue;
     }
     if (!values.employeeNo) {
@@ -851,67 +725,42 @@ export async function checkImport(
       const v = values[field];
       if (v) {
         const code = (map as Record<string, string>)[v.toLowerCase()];
-        if (!code)
-          issue(`${CONTRACT_LABEL[field]}: valoarea „${v}” nu este în listă.`);
+        if (!code) issue(`${CONTRACT_LABEL[field]}: valoarea „${v}” nu este în listă.`);
         mapped[field] = code ?? "";
       }
     }
-    const ref = <T extends { id: string; name: string }>(
-      field: string,
-      list: T[],
-      label: string,
-    ) => {
+    const ref = <T extends { id: string; name: string }>(field: string, list: T[], label: string) => {
       const v = values[field];
       if (!v) return undefined;
       const found = byName(list, v);
       if (!found) issue(`${label} inexistent: „${v}”.`);
       return found?.id;
     };
-    mapped.workScheduleId = ref(
-      "workSchedule",
-      l.schedules,
-      "Program de lucru",
-    );
+    mapped.workScheduleId = ref("workSchedule", l.schedules, "Program de lucru");
     mapped.workPointId = ref("workPoint", l.workPoints, "Punct de lucru");
     mapped.departmentId = ref("department", l.departments, "Departament");
     if (values.team) {
-      const t = l.teams.find(
-        (x) =>
-          x.name.toLowerCase() === values.team.toLowerCase() &&
-          (!mapped.departmentId || x.departmentId === mapped.departmentId),
-      );
-      if (!t)
-        issue(`Echipă inexistentă în departamentul ales: „${values.team}”.`);
+      const t = l.teams.find((x) => x.name.toLowerCase() === values.team.toLowerCase() && (!mapped.departmentId || x.departmentId === mapped.departmentId));
+      if (!t) issue(`Echipă inexistentă în departamentul ales: „${values.team}”.`);
       mapped.teamId = t?.id;
     }
     if (values.costCenter) {
-      const cc = l.costCenters.find(
-        (x) => x.code.toLowerCase() === values.costCenter.toLowerCase(),
-      );
+      const cc = l.costCenters.find((x) => x.code.toLowerCase() === values.costCenter.toLowerCase());
       if (!cc) issue(`Centru de cost inexistent: „${values.costCenter}”.`);
       mapped.costCenterId = cc?.id;
     }
     let managerKey: string | null = null;
     if (values.manager) {
       managerKey = resolvePerson(values.manager);
-      if (!managerKey)
-        issue(
-          `Manager inexistent: „${values.manager}” (nu există această marcă sau acest CNP).`,
-        );
+      if (!managerKey) issue(`Manager inexistent: „${values.manager}” (nu există această marcă sau acest CNP).`);
     }
     const parsed = contractInput.safeParse(mapped);
     if (!parsed.success) {
-      for (const i of parsed.error.issues)
-        issue(
-          `${CONTRACT_LABEL[String(i.path[0])] ?? i.path[0]}: ${i.message}`,
-        );
+      for (const i of parsed.error.issues) issue(`${CONTRACT_LABEL[String(i.path[0])] ?? i.path[0]}: ${i.message}`);
       continue;
     }
     const rule = probationRule(parsed.data);
-    if (
-      parsed.data.probationDays !== undefined &&
-      parsed.data.probationDays > rule.maxDays
-    ) {
+    if (parsed.data.probationDays !== undefined && parsed.data.probationDays > rule.maxDays) {
       issue(`Zile probă: depășește maximul legal. ${rule.label}`);
       continue;
     }
@@ -919,9 +768,7 @@ export async function checkImport(
     if (existing) {
       const ownerId = keyToDbId(personKey);
       if (ownerId && existing.personId !== ownerId) {
-        issue(
-          `Marca ${values.employeeNo} aparține deja altei persoane din platformă.`,
-        );
+        issue(`Marca ${values.employeeNo} aparține deja altei persoane din platformă.`);
         continue;
       }
     }
@@ -929,22 +776,9 @@ export async function checkImport(
     const compare = { ...data };
     delete compare.probationDays;
     const overwrites = existing
-      ? Object.entries(
-          diffFields(
-            existing as Record<string, unknown>,
-            compare,
-            Object.keys(compare),
-          ),
-        )
-          .filter(
-            ([k, v]) =>
-              !(k === "baseSalary" || k === "mealTicketValue") ||
-              Number(v.old) !== Number(v.new),
-          )
-          .map(
-            ([k, v]) =>
-              `${CONTRACT_LABEL[k] ?? k}: ${v.old ?? "—"} → ${v.new ?? "—"}`,
-          )
+      ? Object.entries(diffFields(existing as Record<string, unknown>, compare, Object.keys(compare)))
+          .filter(([k, v]) => !(k === "baseSalary" || k === "mealTicketValue") || Number(v.old) !== Number(v.new))
+          .map(([k, v]) => `${CONTRACT_LABEL[k] ?? k}: ${v.old ?? "—"} → ${v.new ?? "—"}`)
       : [];
     plan.contracts.push({
       personKey,
@@ -959,13 +793,7 @@ export async function checkImport(
 
   // ---- reporting-line cycles (database + file together)
   const pid = (key: string) => keyToDbId(key) ?? `NEW:${key}`;
-  const edges = db.contracts
-    .filter(
-      (c) =>
-        c.status !== "terminated" &&
-        !plan.contracts.some((p) => p.existingId === c.id),
-    )
-    .map((c) => ({ personId: c.personId, managerPersonId: c.managerPersonId }));
+  const edges = db.contracts.filter((c) => c.status !== "terminated" && !plan.contracts.some((p) => p.existingId === c.id)).map((c) => ({ personId: c.personId, managerPersonId: c.managerPersonId }));
   for (const c of plan.contracts) {
     const personId = pid(c.personKey);
     const managerId = c.managerKey ? pid(c.managerKey) : null;
@@ -980,8 +808,7 @@ export async function checkImport(
 
   // ---- dependents
   for (const { row, values } of depsSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.dependents, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.dependents, row, message });
     const personKey = values.employee ? resolvePerson(values.employee) : null;
     if (!personKey) {
       issue(`Angajat inexistent: „${values.employee || "—"}”.`);
@@ -996,29 +823,17 @@ export async function checkImport(
   }
 
   // ---- dated events, by marcă (existing contract or one created in this file)
-  const knownMarca = (marca: string) =>
-    dbContractByMarca.has(marca) ||
-    plan.contracts.some((c) => c.employeeNo === marca);
-  const terminatedInDb = (marca: string) =>
-    dbContractByMarca.get(marca)?.status === "terminated";
+  const knownMarca = (marca: string) => dbContractByMarca.has(marca) || plan.contracts.some((c) => c.employeeNo === marca);
+  const terminatedInDb = (marca: string) => dbContractByMarca.get(marca)?.status === "terminated";
 
-  const changeGroups = new Map<
-    string,
-    NonNullable<ImportPlan["changes"]>[number]
-  >();
+  const changeGroups = new Map<string, NonNullable<ImportPlan["changes"]>[number]>();
   for (const { row, values } of changesSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.changes, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.changes, row, message });
     if (!values.employeeNo || !knownMarca(values.employeeNo)) {
-      issue(
-        `Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`,
-      );
+      issue(`Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`);
       continue;
     }
-    if (
-      !values.effectiveDate ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(values.effectiveDate)
-    ) {
+    if (!values.effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(values.effectiveDate)) {
       issue("Data aplicării lipsește sau nu este o dată (zz.ll.aaaa).");
       continue;
     }
@@ -1028,45 +843,26 @@ export async function checkImport(
       const v = values[key];
       if (!v) continue;
       if (key in reverseLists) {
-        const code = (reverseLists as Record<string, Record<string, string>>)[
-          key
-        ][v.toLowerCase()];
-        if (!code)
-          issue(`${CONTRACT_LABEL[key]}: valoarea „${v}” nu este în listă.`);
+        const code = (reverseLists as Record<string, Record<string, string>>)[key][v.toLowerCase()];
+        if (!code) issue(`${CONTRACT_LABEL[key]}: valoarea „${v}” nu este în listă.`);
         else overlay[key] = code;
-      } else if (key === "workSchedule")
-        overlay.workScheduleId = ref(
-          "workSchedule",
-          l.schedules,
-          "Program de lucru",
-        );
-      else if (key === "workPoint")
-        overlay.workPointId = ref("workPoint", l.workPoints, "Punct de lucru");
-      else if (key === "department")
-        overlay.departmentId = ref("department", l.departments, "Departament");
+      } else if (key === "workSchedule") overlay.workScheduleId = ref("workSchedule", l.schedules, "Program de lucru");
+      else if (key === "workPoint") overlay.workPointId = ref("workPoint", l.workPoints, "Punct de lucru");
+      else if (key === "department") overlay.departmentId = ref("department", l.departments, "Departament");
       else if (key === "team") {
         const t = l.teams.find((x) => x.name.toLowerCase() === v.toLowerCase());
         if (!t) issue(`Echipă inexistentă: „${v}”.`);
         else overlay.teamId = t.id;
       } else if (key === "costCenter") {
-        const cc = l.costCenters.find(
-          (x) => x.code.toLowerCase() === v.toLowerCase(),
-        );
+        const cc = l.costCenters.find((x) => x.code.toLowerCase() === v.toLowerCase());
         if (!cc) issue(`Centru de cost inexistent: „${v}”.`);
         else overlay.costCenterId = cc.id;
       } else if (key === "manager") {
         managerKey = resolvePerson(v);
-        if (!managerKey)
-          issue(
-            `Manager inexistent: „${v}” (nu există această marcă sau acest CNP).`,
-          );
+        if (!managerKey) issue(`Manager inexistent: „${v}” (nu există această marcă sau acest CNP).`);
       } else overlay[key] = v;
     }
-    function ref<T extends { id: string; name: string }>(
-      field: string,
-      list: T[],
-      label: string,
-    ) {
+    function ref<T extends { id: string; name: string }>(field: string, list: T[], label: string) {
       const found = byName(list, values[field]);
       if (!found) issue(`${label} inexistent: „${values[field]}”.`);
       return found?.id;
@@ -1089,46 +885,26 @@ export async function checkImport(
       continue;
     }
     for (const [k, v] of Object.entries(overlay)) {
-      if (k in group.values && group.values[k] !== v)
-        issue(
-          `Marca ${values.employeeNo}, ${formatRo(values.effectiveDate)}: valori diferite pentru aceeași coloană (rândul ${group.row}).`,
-        );
+      if (k in group.values && group.values[k] !== v) issue(`Marca ${values.employeeNo}, ${formatRo(values.effectiveDate)}: valori diferite pentru aceeași coloană (rândul ${group.row}).`);
       group.values[k] = v;
     }
     if (managerKey) group.managerKey = managerKey;
-    if (values.reason)
-      group.reason = [group.reason, values.reason].filter(Boolean).join("; ");
+    if (values.reason) group.reason = [group.reason, values.reason].filter(Boolean).join("; ");
   }
-  plan.changes = [...changeGroups.values()].sort(
-    (a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.row - b.row,
-  );
+  plan.changes = [...changeGroups.values()].sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.row - b.row);
 
-  const fieldMessages = (fe: FieldErrors, labels: Record<string, string>) =>
-    Object.entries(fe).flatMap(([k, msgs]) =>
-      (msgs ?? []).map((m) => (k === "_form" ? m : `${labels[k] ?? k}: ${m}`)),
-    );
+  const fieldMessages = (fe: FieldErrors, labels: Record<string, string>) => Object.entries(fe).flatMap(([k, msgs]) => (msgs ?? []).map((m) => (k === "_form" ? m : `${labels[k] ?? k}: ${m}`)));
 
-  const SUSPENSION_LABEL = Object.fromEntries(
-    SUSPENSION_COLS.map((c) => [c.key, c.header]),
-  );
+  const SUSPENSION_LABEL = Object.fromEntries(SUSPENSION_COLS.map((c) => [c.key, c.header]));
   for (const { row, values } of suspensionsSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.suspensions, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.suspensions, row, message });
     if (!values.employeeNo || !knownMarca(values.employeeNo)) {
-      issue(
-        `Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`,
-      );
+      issue(`Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`);
       continue;
     }
-    const reason = SUSPENSION_REASONS.find(
-      (r) => r.label.toLowerCase() === (values.reason ?? "").toLowerCase(),
-    );
+    const reason = SUSPENSION_REASONS.find((r) => r.label.toLowerCase() === (values.reason ?? "").toLowerCase());
     if (!reason) {
-      issue(
-        values.reason
-          ? `Temei suspendare: valoarea „${values.reason}” nu este în listă.`
-          : "Alegeți temeiul suspendării.",
-      );
+      issue(values.reason ? `Temei suspendare: valoarea „${values.reason}” nu este în listă.` : "Alegeți temeiul suspendării.");
       continue;
     }
     const raw = {
@@ -1163,44 +939,24 @@ export async function checkImport(
     });
   }
 
-  const TERMINATION_LABEL = Object.fromEntries(
-    TERMINATION_COLS.map((c) => [c.key, c.header]),
-  );
+  const TERMINATION_LABEL = Object.fromEntries(TERMINATION_COLS.map((c) => [c.key, c.header]));
   const terminated = new Set<string>();
   for (const { row, values } of terminationsSheet.rows) {
-    const issue = (message: string) =>
-      errors.push({ sheet: SHEETS.terminations, row, message });
+    const issue = (message: string) => errors.push({ sheet: SHEETS.terminations, row, message });
     if (!values.employeeNo || !knownMarca(values.employeeNo)) {
-      issue(
-        `Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`,
-      );
+      issue(`Marca „${values.employeeNo || "—"}” nu există nici în platformă, nici în foaia Contracte.`);
       continue;
     }
-    if (
-      terminated.has(values.employeeNo) ||
-      terminatedInDb(values.employeeNo)
-    ) {
-      issue(
-        `Contractul cu marca ${values.employeeNo} este deja încetat (sau apare de două ori în foaie).`,
-      );
+    if (terminated.has(values.employeeNo) || terminatedInDb(values.employeeNo)) {
+      issue(`Contractul cu marca ${values.employeeNo} este deja încetat (sau apare de două ori în foaie).`);
       continue;
     }
-    const basis = TERMINATION_BASES.find(
-      (b) => b.label.toLowerCase() === (values.basis ?? "").toLowerCase(),
-    );
+    const basis = TERMINATION_BASES.find((b) => b.label.toLowerCase() === (values.basis ?? "").toLowerCase());
     if (!basis) {
-      issue(
-        values.basis
-          ? `Temei încetare: valoarea „${values.basis}” nu este în listă.`
-          : "Alegeți temeiul încetării.",
-      );
+      issue(values.basis ? `Temei încetare: valoarea „${values.basis}” nu este în listă.` : "Alegeți temeiul încetării.");
       continue;
     }
-    const category = values.category
-      ? Object.entries(TERMINATION_CATEGORY_LABELS).find(
-          ([, label]) => label.toLowerCase() === values.category.toLowerCase(),
-        )?.[0]
-      : "";
+    const category = values.category ? Object.entries(TERMINATION_CATEGORY_LABELS).find(([, label]) => label.toLowerCase() === values.category.toLowerCase())?.[0] : "";
     if (category === undefined) {
       issue(`Categorie: valoarea „${values.category}” nu este în listă.`);
       continue;
@@ -1227,13 +983,9 @@ export async function checkImport(
 
   const summary: ImportSummary = {
     personsNew: plan.persons.filter((p) => !p.existingId).length,
-    personsUpdated: plan.persons.filter(
-      (p) => p.existingId && p.overwrites.length,
-    ).length,
+    personsUpdated: plan.persons.filter((p) => p.existingId && p.overwrites.length).length,
     contractsNew: plan.contracts.filter((c) => !c.existingId).length,
-    contractsUpdated: plan.contracts.filter(
-      (c) => c.existingId && c.overwrites.length,
-    ).length,
+    contractsUpdated: plan.contracts.filter((c) => c.existingId && c.overwrites.length).length,
     dependents: plan.dependents.length,
     changes: plan.changes.length,
     suspensions: plan.suspensions!.length,
@@ -1279,28 +1031,17 @@ class RowError extends Error {
   }
 }
 
-export async function applyImport(
-  actor: AuditActor,
-  companyId: string,
-  batchId: string,
-  today = todayIso(),
-): Promise<{ ok: true; summary: string } | { ok: false; message: string }> {
+export async function applyImport(actor: AuditActor, companyId: string, batchId: string, today = todayIso()): Promise<{ ok: true; summary: string } | { ok: false; message: string }> {
   try {
     return await withContext({ companyId }, async (tx) => {
       const [batch] = await tx
         .select()
         .from(importBatch)
-        .where(
-          and(
-            eq(importBatch.id, batchId),
-            eq(importBatch.createdByUserId, actor.userId),
-          ),
-        );
+        .where(and(eq(importBatch.id, batchId), eq(importBatch.createdByUserId, actor.userId)));
       if (!batch || batch.status !== "checked")
         return {
           ok: false as const,
-          message:
-            "Importul nu mai este disponibil. Încărcați din nou fișierul.",
+          message: "Importul nu mai este disponibil. Încărcați din nou fișierul.",
         };
       if (Date.now() - batch.createdAt.getTime() > 60 * 60 * 1000)
         return {
@@ -1309,20 +1050,11 @@ export async function applyImport(
         };
       const plan = batch.payload as ImportPlan;
       await applyPlan(tx, actor, companyId, plan, today);
-      await tx
-        .update(importBatch)
-        .set({ status: "applied", appliedAt: new Date() })
-        .where(eq(importBatch.id, batchId));
-      const parts = [
-        `${plan.persons.length} persoane`,
-        `${plan.contracts.length} contracte`,
-        `${plan.dependents.length} persoane în întreținere`,
-      ];
+      await tx.update(importBatch).set({ status: "applied", appliedAt: new Date() }).where(eq(importBatch.id, batchId));
+      const parts = [`${plan.persons.length} persoane`, `${plan.contracts.length} contracte`, `${plan.dependents.length} persoane în întreținere`];
       if (plan.changes?.length) parts.push(`${plan.changes.length} modificări`);
-      if (plan.suspensions?.length)
-        parts.push(`${plan.suspensions.length} suspendări`);
-      if (plan.terminations?.length)
-        parts.push(`${plan.terminations.length} încetări`);
+      if (plan.suspensions?.length) parts.push(`${plan.suspensions.length} suspendări`);
+      if (plan.terminations?.length) parts.push(`${plan.terminations.length} încetări`);
       const summary = parts.join(", ");
       await recordAudit(tx, actor, {
         companyId,
@@ -1345,13 +1077,7 @@ export async function applyImport(
 }
 
 /** Saves a checked plan inside the caller's transaction. Throws RowError for an event the platform refuses. */
-async function applyPlan(
-  tx: Tx,
-  actor: AuditActor,
-  companyId: string,
-  plan: ImportPlan,
-  today: string,
-) {
+async function applyPlan(tx: Tx, actor: AuditActor, companyId: string, plan: ImportPlan, today: string) {
   const keyToId = new Map<string, string>();
   for (const p of plan.persons) {
     if (p.existingId) {
@@ -1390,10 +1116,7 @@ async function applyPlan(
   const resolve = async (key: string) => {
     if (keyToId.has(key)) return keyToId.get(key)!;
     if (key.startsWith("ID:")) return key.slice(3);
-    const [p] = await tx
-      .select({ id: person.id })
-      .from(person)
-      .where(eq(person.cnp, key));
+    const [p] = await tx.select({ id: person.id }).from(person).where(eq(person.cnp, key));
     if (!p) throw new Error(`Person ${key} not found`);
     keyToId.set(key, p.id);
     return p.id;
@@ -1409,17 +1132,10 @@ async function applyPlan(
         await tx
           .update(contract)
           .set({
-            ...Object.fromEntries(
-              Object.entries(rest).map(([k, v]) => [k, v ?? null]),
-            ),
+            ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? null])),
             updatedAt: new Date(),
           })
-          .where(
-            and(
-              eq(contract.id, c.existingId),
-              ne(contract.status, "terminated"),
-            ),
-          );
+          .where(and(eq(contract.id, c.existingId), ne(contract.status, "terminated")));
         await recordAudit(tx, actor, {
           companyId,
           action: "contract.corrected",
@@ -1429,12 +1145,7 @@ async function applyPlan(
         });
       }
     } else {
-      const id = await insertContractRow(
-        tx,
-        companyId,
-        personId,
-        data as ContractInput & { managerPersonId: string | null },
-      );
+      const id = await insertContractRow(tx, companyId, personId, data as ContractInput & { managerPersonId: string | null });
       await recordAudit(tx, actor, {
         companyId,
         action: "contract.created",
@@ -1456,46 +1167,26 @@ async function applyPlan(
     const dup = await tx
       .select({ id: dependent.id })
       .from(dependent)
-      .where(
-        and(
-          eq(dependent.personId, personId),
-          eq(dependent.name, data.name),
-          eq(dependent.fromDate, data.fromDate),
-        ),
-      );
+      .where(and(eq(dependent.personId, personId), eq(dependent.name, data.name), eq(dependent.fromDate, data.fromDate)));
     if (dup.length) continue;
-    await tx
-      .insert(dependent)
-      .values({
-        companyId,
-        personId,
-        name: data.name,
-        cnp: data.cnp ?? null,
-        relation: data.relation,
-        fromDate: data.fromDate,
-        toDate: data.toDate ?? null,
-      });
+    await tx.insert(dependent).values({
+      companyId,
+      personId,
+      name: data.name,
+      cnp: data.cnp ?? null,
+      relation: data.relation,
+      fromDate: data.fromDate,
+      toDate: data.toDate ?? null,
+    });
   }
 
   const contractOf = async (marca: string) => {
-    const [c] = await tx
-      .select()
-      .from(contract)
-      .where(eq(contract.employeeNo, marca));
+    const [c] = await tx.select().from(contract).where(eq(contract.employeeNo, marca));
     return c;
   };
-  const refuse = (
-    sheet: string,
-    row: number,
-    fe: FieldErrors,
-    labels: Record<string, string>,
-  ) => {
+  const refuse = (sheet: string, row: number, fe: FieldErrors, labels: Record<string, string>) => {
     const msg = Object.entries(fe)
-      .flatMap(([k, msgs]) =>
-        (msgs ?? []).map((m) =>
-          k === "_form" ? m : `${labels[k] ?? k}: ${m}`,
-        ),
-      )
+      .flatMap(([k, msgs]) => (msgs ?? []).map((m) => (k === "_form" ? m : `${labels[k] ?? k}: ${m}`)))
       .join(" ");
     throw new RowError({
       sheet,
@@ -1508,8 +1199,7 @@ async function applyPlan(
     ...CONTRACT_LABEL,
     effectiveDate: "Data aplicării",
   };
-  for (const key of CONTRACT_FIELD_KEYS)
-    changeLabels[key] ??= CONTRACT_FIELDS[key].label;
+  for (const key of CONTRACT_FIELD_KEYS) changeLabels[key] ??= CONTRACT_FIELDS[key].label;
   for (const ch of plan.changes ?? []) {
     const c = await contractOf(ch.employeeNo);
     if (!c)
@@ -1518,9 +1208,7 @@ async function applyPlan(
         row: ch.row,
         message: `Marca ${ch.employeeNo} nu există.`,
       });
-    const base = Object.fromEntries(
-      CONTRACT_FIELD_KEYS.map((k) => [k, c[k] ?? ""]),
-    );
+    const base = Object.fromEntries(CONTRACT_FIELD_KEYS.map((k) => [k, c[k] ?? ""]));
     const values: Record<string, unknown> = {
       ...base,
       ...ch.values,
@@ -1531,23 +1219,19 @@ async function applyPlan(
     const parsed = contractChangeInput.safeParse(values);
     if (!parsed.success) {
       const fe: FieldErrors = {};
-      for (const i of parsed.error.issues)
-        (fe[String(i.path[0] ?? "_form")] ??= []).push(i.message);
+      for (const i of parsed.error.issues) (fe[String(i.path[0] ?? "_form")] ??= []).push(i.message);
       refuse(SHEETS.changes, ch.row, fe, changeLabels);
       continue;
     }
     try {
       await changeContractIn(tx, actor, companyId, c.id, parsed.data, today);
     } catch (err) {
-      if (err instanceof InputError)
-        refuse(SHEETS.changes, ch.row, err.fieldErrors, changeLabels);
+      if (err instanceof InputError) refuse(SHEETS.changes, ch.row, err.fieldErrors, changeLabels);
       throw err;
     }
   }
 
-  const suspensionLabels = Object.fromEntries(
-    SUSPENSION_COLS.map((c) => [c.key, c.header]),
-  );
+  const suspensionLabels = Object.fromEntries(SUSPENSION_COLS.map((c) => [c.key, c.header]));
   for (const s of plan.suspensions ?? []) {
     const c = await contractOf(s.employeeNo);
     const parsed = parseSuspension(s.raw);
@@ -1557,33 +1241,15 @@ async function applyPlan(
         row: s.row,
         message: `Marca ${s.employeeNo}: suspendarea nu poate fi aplicată.`,
       });
-    const result = await suspendIn(
-      tx,
-      actor,
-      companyId,
-      c.id,
-      parsed.values,
-      today,
-    );
-    if (!result.ok)
-      refuse(SHEETS.suspensions, s.row, result.fieldErrors, suspensionLabels);
+    const result = await suspendIn(tx, actor, companyId, c.id, parsed.values, today);
+    if (!result.ok) refuse(SHEETS.suspensions, s.row, result.fieldErrors, suspensionLabels);
     else if (s.resumedOn) {
-      const ended = await endSuspensionIn(
-        tx,
-        actor,
-        companyId,
-        result.suspensionId,
-        s.resumedOn,
-        today,
-      );
-      if (!ended.ok)
-        refuse(SHEETS.suspensions, s.row, ended.fieldErrors, suspensionLabels);
+      const ended = await endSuspensionIn(tx, actor, companyId, result.suspensionId, s.resumedOn, today);
+      if (!ended.ok) refuse(SHEETS.suspensions, s.row, ended.fieldErrors, suspensionLabels);
     }
   }
 
-  const terminationLabels = Object.fromEntries(
-    TERMINATION_COLS.map((c) => [c.key, c.header]),
-  );
+  const terminationLabels = Object.fromEntries(TERMINATION_COLS.map((c) => [c.key, c.header]));
   for (const t of plan.terminations ?? []) {
     const c = await contractOf(t.employeeNo);
     if (!c)
@@ -1594,59 +1260,24 @@ async function applyPlan(
       });
     // Leave balance like the termination form: earned pro rata until the last day worked.
     const raw = { ...t.raw };
-    if (!raw.leaveDue && raw.terminationDate)
-      raw.leaveDue = String(
-        leaveEarned(
-          c.annualLeaveDays,
-          c.startDate,
-          lastWorkedDay(raw.terminationDate),
-        ),
-      );
-    if (!raw.leaveToCompensate)
-      raw.leaveToCompensate = String(
-        Math.max(0, Number(raw.leaveDue || 0) - Number(raw.leaveTaken || 0)),
-      );
+    if (!raw.leaveDue && raw.terminationDate) raw.leaveDue = String(leaveEarned(c.annualLeaveDays, c.startDate, lastWorkedDay(raw.terminationDate)));
+    if (!raw.leaveToCompensate) raw.leaveToCompensate = String(Math.max(0, Number(raw.leaveDue || 0) - Number(raw.leaveTaken || 0)));
     const parsed = parseTermination(raw);
-    if (!parsed.ok)
-      refuse(SHEETS.terminations, t.row, parsed.fieldErrors, terminationLabels);
+    if (!parsed.ok) refuse(SHEETS.terminations, t.row, parsed.fieldErrors, terminationLabels);
     else {
-      const result = await terminateIn(
-        tx,
-        actor,
-        companyId,
-        c.id,
-        parsed.values,
-        today,
-      );
-      if (!result.ok)
-        refuse(
-          SHEETS.terminations,
-          t.row,
-          result.fieldErrors,
-          terminationLabels,
-        );
+      const result = await terminateIn(tx, actor, companyId, c.id, parsed.values, today);
+      if (!result.ok) refuse(SHEETS.terminations, t.row, result.fieldErrors, terminationLabels);
     }
   }
 }
 
-export async function discardImport(
-  actor: AuditActor,
-  companyId: string,
-  batchId: string,
-) {
+export async function discardImport(actor: AuditActor, companyId: string, batchId: string) {
   await withContext({ companyId }, (tx) =>
     tx
       .update(importBatch)
       .set({ status: "discarded" })
-      .where(
-        and(
-          eq(importBatch.id, batchId),
-          eq(importBatch.createdByUserId, actor.userId),
-          eq(importBatch.status, "checked"),
-        ),
-      ),
+      .where(and(eq(importBatch.id, batchId), eq(importBatch.createdByUserId, actor.userId), eq(importBatch.status, "checked"))),
   );
 }
 
-export const exportFileName = (prefix: string) =>
-  `${prefix}-${formatRo(new Date().toISOString().slice(0, 10)).replaceAll(".", "-")}.xlsx`;
+export const exportFileName = (prefix: string) => `${prefix}-${formatRo(new Date().toISOString().slice(0, 10)).replaceAll(".", "-")}.xlsx`;

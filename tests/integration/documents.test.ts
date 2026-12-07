@@ -15,34 +15,10 @@ import * as s from "@/db/schema";
 import type { AuditActor } from "@/lib/audit";
 import { makeCnp } from "@/lib/validation/cnp";
 import { createCompany } from "@/server/companies";
-import {
-  cancelTermination,
-  endSuspension,
-  suspendContract,
-  terminateContract,
-  updateLiquidation,
-} from "@/server/employment-events";
-import {
-  attachSignedCopy,
-  generateDocument,
-  generatedDetail,
-  listGenerated,
-  prepareDocument,
-  renderGenerated,
-  saveDocumentSettings,
-  uploadTemplate,
-} from "@/server/hr-documents";
-import {
-  applyDueChanges,
-  changeContract,
-  createEmployee,
-  getEmployee,
-} from "@/server/personnel";
-import {
-  addRegisterEntry,
-  registerEntries,
-  registerOverview,
-} from "@/server/registers";
+import { cancelTermination, endSuspension, suspendContract, terminateContract, updateLiquidation } from "@/server/employment-events";
+import { attachSignedCopy, generateDocument, generatedDetail, listGenerated, prepareDocument, renderGenerated, saveDocumentSettings, uploadTemplate } from "@/server/hr-documents";
+import { applyDueChanges, changeContract, createEmployee, getEmployee } from "@/server/personnel";
+import { addRegisterEntry, registerEntries, registerOverview } from "@/server/registers";
 import { createStructureItem, listStructure } from "@/server/structure";
 import { ownerDb, resetDatabase } from "../support/owner-db";
 
@@ -95,58 +71,39 @@ async function hire(over: Record<string, unknown> = {}, target = companyId) {
 }
 
 /** changeContract takes the whole contract form: current values + the changes. */
-async function change(
-  target: string,
-  contractId: string,
-  values: Record<string, unknown>,
-) {
-  const row = (
-    await withContext({ companyId: target }, (tx) =>
-      tx.select().from(s.contract).where(eq(s.contract.id, contractId)),
-    )
-  )[0];
+async function change(target: string, contractId: string, values: Record<string, unknown>) {
+  const row = (await withContext({ companyId: target }, (tx) => tx.select().from(s.contract).where(eq(s.contract.id, contractId))))[0];
   return changeContract(actor, target, contractId, { ...row, ...values });
 }
 
-const text = async (buf: Buffer) =>
-  (await mammoth.extractRawText({ buffer: buf })).value;
+const text = async (buf: Buffer) => (await mammoth.extractRawText({ buffer: buf })).value;
 
 beforeAll(async () => {
   process.env.STORAGE_DIR = await mkdtemp(path.join(os.tmpdir(), "hcm-docs-"));
   await resetDatabase(owner.pool);
-  await owner.db
-    .insert(s.user)
-    .values({
-      id: actor.userId,
-      name: actor.name,
-      email: "hr3@test.test",
-      status: "active",
-    });
-  companyId = await createCompany(
-    actor,
-    company("Zeta Documente SRL", "18547290"),
-  );
-  otherCompanyId = await createCompany(
-    actor,
-    company("Eta Servicii SRL", "14399840"),
-  );
+  await owner.db.insert(s.user).values({
+    id: actor.userId,
+    name: actor.name,
+    email: "hr3@test.test",
+    status: "active",
+  });
+  companyId = await createCompany(actor, company("Zeta Documente SRL", "18547290"));
+  otherCompanyId = await createCompany(actor, company("Eta Servicii SRL", "14399840"));
   await createStructureItem(actor, companyId, "work_point", {
     name: "Sediu Cluj",
     address: "Cluj-Napoca, str. Exemplu nr. 1",
   });
   wpId = (await listStructure(companyId)).workPoints[0].id;
   await withContext({ companyId }, (tx) =>
-    tx
-      .insert(s.workSchedule)
-      .values({
-        companyId,
-        name: "L–V 9–17",
-        kind: "fixed",
-        hoursPerDay: 8,
-        startTime: "09:00",
-        endTime: "17:30",
-        breakMinutes: 30,
-      }),
+    tx.insert(s.workSchedule).values({
+      companyId,
+      name: "L–V 9–17",
+      kind: "fixed",
+      hoursPerDay: 8,
+      startTime: "09:00",
+      endTime: "17:30",
+      breakMinutes: 30,
+    }),
   );
 });
 
@@ -165,13 +122,7 @@ describe("contract generation", () => {
       code: "contract",
       contractId,
     });
-    expect(prep?.missing).toEqual(
-      expect.arrayContaining([
-        "Domiciliul angajatului",
-        "Punctul de lucru",
-        "Programul de lucru",
-      ]),
-    );
+    expect(prep?.missing).toEqual(expect.arrayContaining(["Domiciliul angajatului", "Punctul de lucru", "Programul de lucru"]));
     const r = await generateDocument(actor, companyId, {
       code: "contract",
       contractId,
@@ -181,9 +132,7 @@ describe("contract generation", () => {
   });
 
   it("generates the contract, logs it with the values, registers its number; the file is rebuilt on download", async () => {
-    const schedule = (
-      await withContext({ companyId }, (tx) => tx.select().from(s.workSchedule))
-    )[0];
+    const schedule = (await withContext({ companyId }, (tx) => tx.select().from(s.workSchedule)))[0];
     const { personId, contractId } = await hire({
       workScheduleId: schedule.id,
     });
@@ -207,13 +156,9 @@ describe("contract generation", () => {
     });
     expect(detail?.data).toMatchObject({
       salariu_baza: "6.000",
-      program_lucru: expect.stringContaining(
-        "09:00 – 17:30, cu 30 de minute pauză de masă",
-      ),
+      program_lucru: expect.stringContaining("09:00 – 17:30, cu 30 de minute pauză de masă"),
     });
-    expect(detail?.registerEntries).toEqual([
-      expect.objectContaining({ kind: "contracts", number: n }),
-    ]);
+    expect(detail?.registerEntries).toEqual([expect.objectContaining({ kind: "contracts", number: n })]);
 
     const out = await renderGenerated(actor, companyId, id, {
       markDownloaded: true,
@@ -223,9 +168,7 @@ describe("contract generation", () => {
     expect(body).toContain("Salariul de bază lunar brut: 6.000 lei");
     expect(body).toContain("ziua de 12 a lunii următoare");
     expect(body).toContain("Sediu Cluj, situat în Cluj-Napoca");
-    expect((await generatedDetail(companyId, id))?.status).toBe(
-      "awaiting_signature",
-    );
+    expect((await generatedDetail(companyId, id))?.status).toBe("awaiting_signature");
 
     // The same register number again: warning first, accepted only when confirmed.
     const again = await generateDocument(actor, companyId, {
@@ -243,18 +186,12 @@ describe("contract generation", () => {
     });
     expect(confirmed.ok).toBe(true);
     const { entries } = await registerEntries(companyId, "contracts");
-    expect(
-      entries.filter((e) => e.number === n).every((e) => e.duplicate),
-    ).toBe(true);
+    expect(entries.filter((e) => e.number === n).every((e) => e.duplicate)).toBe(true);
   });
 
   it("a signed copy goes into the employee file and the document becomes signed", async () => {
     const { contractId, personId } = await hire({
-      workScheduleId: (
-        await withContext({ companyId }, (tx) =>
-          tx.select().from(s.workSchedule),
-        )
-      )[0].id,
+      workScheduleId: (await withContext({ companyId }, (tx) => tx.select().from(s.workSchedule)))[0].id,
     });
     const r = (await generateDocument(actor, companyId, {
       code: "contract",
@@ -264,9 +201,7 @@ describe("contract generation", () => {
     const scan = new File([Buffer.from("%PDF-1.4\n%%EOF\n")], "semnat.pdf", {
       type: "application/pdf",
     });
-    expect((await attachSignedCopy(actor, companyId, r.id, scan)).ok).toBe(
-      true,
-    );
+    expect((await attachSignedCopy(actor, companyId, r.id, scan)).ok).toBe(true);
     const detail = await generatedDetail(companyId, r.id);
     expect(detail?.status).toBe("signed");
     const e = await getEmployee(companyId, personId);
@@ -284,9 +219,7 @@ describe("contract generation", () => {
         })
       ).map((g) => g.id),
     ).not.toContain(r.id);
-    expect((await attachSignedCopy(actor, companyId, r.id, scan)).ok).toBe(
-      false,
-    );
+    expect((await attachSignedCopy(actor, companyId, r.id, scan)).ok).toBe(false);
   });
 });
 
@@ -307,9 +240,7 @@ describe("addenda", () => {
       addendumNo: 1,
       manual: { aa_data: "2031-02-01" },
     });
-    expect(late.ok === false && late.fieldErrors?.aa_data?.[0]).toContain(
-      "înainte de data aplicării",
-    );
+    expect(late.ok === false && late.fieldErrors?.aa_data?.[0]).toContain("înainte de data aplicării");
     const ok = (await generateDocument(actor, companyId, {
       code: "addendum",
       contractId,
@@ -326,9 +257,7 @@ describe("addenda", () => {
     expect(body).toContain("7.200 lei");
     expect(body).toContain("II. Litera H. „Concediul”");
     expect(body).toContain("23 zile lucrătoare");
-    expect(body).toContain(
-      "III. Salariatul beneficiază de tichete de masă cu valoarea nominală de 40 lei/tichet",
-    );
+    expect(body).toContain("III. Salariatul beneficiază de tichete de masă cu valoarea nominală de 40 lei/tichet");
     expect(body).toContain("începând cu data de 01.02.2031");
     expect(body).not.toContain("Felul muncii");
   });
@@ -375,38 +304,12 @@ describe("company templates", () => {
     const zip = new PizZip(readFileSync("templates/Act_aditional.docx"));
     const xml = zip.file("word/document.xml")!.asText();
     const bad = new PizZip(readFileSync("templates/Act_aditional.docx"));
-    bad.file(
-      "word/document.xml",
-      xml.replace("{{aa_numar}}", "{{aa_numar}} {{camp_inventat}}"),
-    );
-    const refused = await uploadTemplate(
-      actor,
-      companyId,
-      "addendum",
-      new File(
-        [new Uint8Array(bad.generate({ type: "nodebuffer" }))],
-        "aa.docx",
-      ),
-      "",
-    );
-    expect(refused.ok === false && refused.error).toContain(
-      "{{camp_inventat}}",
-    );
+    bad.file("word/document.xml", xml.replace("{{aa_numar}}", "{{aa_numar}} {{camp_inventat}}"));
+    const refused = await uploadTemplate(actor, companyId, "addendum", new File([new Uint8Array(bad.generate({ type: "nodebuffer" }))], "aa.docx"), "");
+    expect(refused.ok === false && refused.error).toContain("{{camp_inventat}}");
 
-    zip.file(
-      "word/document.xml",
-      xml.replace("ACT ADIȚIONAL nr.", "ACT ADIȚIONAL (model firmă) nr."),
-    );
-    const v1 = await uploadTemplate(
-      actor,
-      companyId,
-      "addendum",
-      new File(
-        [new Uint8Array(zip.generate({ type: "nodebuffer" }))],
-        "aa-firma.docx",
-      ),
-      "antet nou",
-    );
+    zip.file("word/document.xml", xml.replace("ACT ADIȚIONAL nr.", "ACT ADIȚIONAL (model firmă) nr."));
+    const v1 = await uploadTemplate(actor, companyId, "addendum", new File([new Uint8Array(zip.generate({ type: "nodebuffer" }))], "aa-firma.docx"), "antet nou");
     expect(v1).toMatchObject({ ok: true, version: 1 });
     const after = (await generateDocument(actor, companyId, {
       code: "addendum",
@@ -441,9 +344,7 @@ describe("company templates", () => {
       addendumNo: 1,
       manual: { aa_data: "2031-02-10" },
     })) as { id: string };
-    expect((await generatedDetail(otherCompanyId, g.id))?.templateVersion).toBe(
-      0,
-    );
+    expect((await generatedDetail(otherCompanyId, g.id))?.templateVersion).toBe(0);
   });
 });
 
@@ -464,23 +365,10 @@ describe("suspension", () => {
     );
     expect(r.ok).toBe(true);
     const sid = (r as { suspensionId: string }).suspensionId;
-    const status = async () =>
-      (
-        await withContext({ companyId }, (tx) =>
-          tx.select().from(s.contract).where(eq(s.contract.id, contractId)),
-        )
-      )[0].status;
+    const status = async () => (await withContext({ companyId }, (tx) => tx.select().from(s.contract).where(eq(s.contract.id, contractId))))[0].status;
     expect(await status()).toBe("suspended");
-    const overlap = await suspendContract(
-      actor,
-      companyId,
-      contractId,
-      { reasonCode: "unpaid_leave", startDate: "2026-09-01" },
-      "2026-06-10",
-    );
-    expect(
-      overlap.ok === false && overlap.fieldErrors.startDate?.[0],
-    ).toContain("Există deja o suspendare");
+    const overlap = await suspendContract(actor, companyId, contractId, { reasonCode: "unpaid_leave", startDate: "2026-09-01" }, "2026-06-10");
+    expect(overlap.ok === false && overlap.fieldErrors.startDate?.[0]).toContain("Există deja o suspendare");
 
     const dec = (await generateDocument(actor, companyId, {
       code: "suspension",
@@ -494,20 +382,12 @@ describe("suspension", () => {
       }))!.bytes,
     );
     expect(body).toContain("pe durata concediului pentru creșterea copilului");
-    expect(body).toContain(
-      "cererea înregistrată sub nr. 45 din data de 20.05.2026",
-    );
+    expect(body).toContain("cererea înregistrată sub nr. 45 din data de 20.05.2026");
     expect(body).toContain("art. 51 alin. (1) lit. a)");
     expect(body).toContain("Tribunalul Cluj");
 
-    expect(
-      (await endSuspension(actor, companyId, sid, "2026-05-01", "2026-06-10"))
-        .ok,
-    ).toBe(false);
-    expect(
-      (await endSuspension(actor, companyId, sid, "2027-06-01", "2027-06-01"))
-        .ok,
-    ).toBe(true);
+    expect((await endSuspension(actor, companyId, sid, "2026-05-01", "2026-06-10")).ok).toBe(false);
+    expect((await endSuspension(actor, companyId, sid, "2027-06-01", "2027-06-01")).ok).toBe(true);
     expect(await status()).toBe("active");
     const res = (await generateDocument(actor, companyId, {
       code: "resumption",
@@ -532,29 +412,20 @@ describe("suspension", () => {
 describe("termination", () => {
   it("terminates on a future date: the contract stays active until then, then the account loses the employee role", async () => {
     const { personId, contractId } = await hire();
-    await owner.db
-      .insert(s.user)
-      .values({
-        id: "emp-term",
-        name: "Angajat",
-        email: "emp-term@test.test",
-        status: "active",
-      });
-    await owner.db
-      .update(s.person)
-      .set({ userId: "emp-term" })
-      .where(eq(s.person.id, personId));
-    await owner.db
-      .insert(s.companyUserRole)
-      .values({ companyId, userId: "emp-term", role: "employee" });
+    await owner.db.insert(s.user).values({
+      id: "emp-term",
+      name: "Angajat",
+      email: "emp-term@test.test",
+      status: "active",
+    });
+    await owner.db.update(s.person).set({ userId: "emp-term" }).where(eq(s.person.id, personId));
+    await owner.db.insert(s.companyUserRole).values({ companyId, userId: "emp-term", role: "employee" });
 
     const missing = await terminateContract(actor, companyId, contractId, {
       basisCode: "art81_1",
       terminationDate: "2026-12-01",
     });
-    expect(
-      missing.ok === false && missing.fieldErrors.requestDate,
-    ).toBeTruthy();
+    expect(missing.ok === false && missing.fieldErrors.requestDate).toBeTruthy();
     const r = await terminateContract(
       actor,
       companyId,
@@ -572,12 +443,7 @@ describe("termination", () => {
     );
     expect(r.ok).toBe(true);
     const tid = (r as { terminationId: string }).terminationId;
-    const contractStatus = async () =>
-      (
-        await withContext({ companyId }, (tx) =>
-          tx.select().from(s.contract).where(eq(s.contract.id, contractId)),
-        )
-      )[0].status;
+    const contractStatus = async () => (await withContext({ companyId }, (tx) => tx.select().from(s.contract).where(eq(s.contract.id, contractId))))[0].status;
     expect(await contractStatus()).toBe("active");
     expect(
       (
@@ -590,10 +456,7 @@ describe("termination", () => {
 
     await applyDueChanges(companyId, "2026-12-01");
     expect(await contractStatus()).toBe("terminated");
-    const roles = await owner.db
-      .select()
-      .from(s.companyUserRole)
-      .where(eq(s.companyUserRole.userId, "emp-term"));
+    const roles = await owner.db.select().from(s.companyUserRole).where(eq(s.companyUserRole.userId, "emp-term"));
     expect(roles).toHaveLength(0);
 
     expect(
@@ -634,9 +497,7 @@ describe("termination", () => {
         markDownloaded: false,
       }))!.bytes,
     );
-    expect(body).toContain(
-      "Începând cu data de 01.12.2026 încetează contractul",
-    );
+    expect(body).toContain("Începând cu data de 01.12.2026 încetează contractul");
     expect(body).toContain("art. 81 alin. (1)");
     expect(body).toContain("Ultima zi de activitate este 30.11.2026");
     expect(body).toContain("contravaloarea a 4 zile de concediu de odihnă");
@@ -659,13 +520,7 @@ describe("termination", () => {
 
   it("a termination entered by mistake can be cancelled; the person can be re-hired with a new contract", async () => {
     const { personId, contractId } = await hire();
-    const r = (await terminateContract(
-      actor,
-      companyId,
-      contractId,
-      { basisCode: "art55_b", terminationDate: "2026-03-01" },
-      "2026-03-02",
-    )) as { terminationId: string };
+    const r = (await terminateContract(actor, companyId, contractId, { basisCode: "art55_b", terminationDate: "2026-03-01" }, "2026-03-02")) as { terminationId: string };
     await cancelTermination(actor, companyId, r.terminationId, "2026-03-02");
     let e = await getEmployee(companyId, personId);
     expect(e?.contracts[0].status).toBe("active");
@@ -688,9 +543,7 @@ describe("termination", () => {
 
 describe("registers", () => {
   it("proposes the next number, warns about duplicates and numbers below the start", async () => {
-    const reg = (await registerOverview(companyId)).find(
-      (r) => r.kind === "incoming",
-    )!;
+    const reg = (await registerOverview(companyId)).find((r) => r.kind === "incoming")!;
     expect(reg.suggested).toBe(1);
     expect(
       (
@@ -717,21 +570,14 @@ describe("registers", () => {
         })
       ).ok,
     ).toBe(true);
-    expect(
-      (await registerOverview(companyId)).find((r) => r.kind === "incoming")
-        ?.suggested,
-    ).toBe(2);
+    expect((await registerOverview(companyId)).find((r) => r.kind === "incoming")?.suggested).toBe(2);
   });
 });
 
 describe("isolation between companies", () => {
   it("another company cannot see, render or generate from this company's documents and contracts", async () => {
     const { contractId } = await hire({
-      workScheduleId: (
-        await withContext({ companyId }, (tx) =>
-          tx.select().from(s.workSchedule),
-        )
-      )[0].id,
+      workScheduleId: (await withContext({ companyId }, (tx) => tx.select().from(s.workSchedule)))[0].id,
     });
     const g = (await generateDocument(actor, companyId, {
       code: "contract",
@@ -744,9 +590,7 @@ describe("isolation between companies", () => {
         markDownloaded: true,
       }),
     ).toBeNull();
-    expect(
-      await prepareDocument(otherCompanyId, { code: "contract", contractId }),
-    ).toBeNull();
+    expect(await prepareDocument(otherCompanyId, { code: "contract", contractId })).toBeNull();
     expect(
       (
         await generateDocument(actor, otherCompanyId, {
@@ -756,9 +600,7 @@ describe("isolation between companies", () => {
         })
       ).ok,
     ).toBe(false);
-    expect(
-      (await listGenerated(otherCompanyId)).map((x) => x.id),
-    ).not.toContain(g.id);
+    expect((await listGenerated(otherCompanyId)).map((x) => x.id)).not.toContain(g.id);
     expect(
       (
         await suspendContract(actor, otherCompanyId, contractId, {
@@ -775,13 +617,9 @@ describe("isolation between companies", () => {
         })
       ).ok,
     ).toBe(false);
-    expect(
-      (await registerEntries(otherCompanyId, "contracts")).entries,
-    ).toHaveLength(0);
+    expect((await registerEntries(otherCompanyId, "contracts")).entries).toHaveLength(0);
     const scan = new File([Buffer.from("%PDF-1.4\n")], "x.pdf");
-    expect((await attachSignedCopy(actor, otherCompanyId, g.id, scan)).ok).toBe(
-      false,
-    );
+    expect((await attachSignedCopy(actor, otherCompanyId, g.id, scan)).ok).toBe(false);
   });
 
   it("the database refuses a log entry that mixes companies, even written directly", async () => {
@@ -789,31 +627,27 @@ describe("isolation between companies", () => {
     const other = await hire({}, otherCompanyId);
     await expect(
       withContext({ companyId: otherCompanyId }, (tx) =>
-        tx
-          .insert(s.generatedDocument)
-          .values({
-            companyId: otherCompanyId,
-            personId: mine.personId,
-            contractId: other.contractId,
-            templateCode: "contract",
-            templateVersion: 0,
-            title: "x",
-            data: {},
-          }),
+        tx.insert(s.generatedDocument).values({
+          companyId: otherCompanyId,
+          personId: mine.personId,
+          contractId: other.contractId,
+          templateCode: "contract",
+          templateVersion: 0,
+          title: "x",
+          data: {},
+        }),
       ),
     ).rejects.toThrow();
     await expect(
       withContext({ companyId: otherCompanyId }, (tx) =>
-        tx
-          .insert(s.suspension)
-          .values({
-            companyId: otherCompanyId,
-            contractId: mine.contractId,
-            reasonCode: "x",
-            title: "x",
-            legalBasis: "x",
-            startDate: "2026-01-01",
-          }),
+        tx.insert(s.suspension).values({
+          companyId: otherCompanyId,
+          contractId: mine.contractId,
+          reasonCode: "x",
+          title: "x",
+          legalBasis: "x",
+          startDate: "2026-01-01",
+        }),
       ),
     ).rejects.toThrow();
   });

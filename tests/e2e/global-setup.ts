@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import { e2eEnv } from "../../playwright.config";
 
 export default function globalSetup() {
@@ -11,4 +12,6 @@ export default function globalSetup() {
   } as NodeJS.ProcessEnv;
   execSync("npx tsx scripts/migrate.ts", { env, stdio: "inherit" });
   execSync("npx tsx scripts/seed.ts", { env, stdio: "inherit" });
+  // The database was re-created: a second-factor secret from an earlier run is no longer valid.
+  rmSync("test-results/e2e-hr-alfa-totp.txt", { force: true });
 }

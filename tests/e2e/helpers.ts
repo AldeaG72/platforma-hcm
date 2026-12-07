@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
 export const PASSWORD = "Parola-Test-2026";
@@ -81,4 +83,21 @@ export async function signOut(page: Page) {
   await page.getByRole("button", { name: "Meniul contului" }).click();
   await page.getByRole("menuitem", { name: "Ieșire" }).click();
   await expect(page).toHaveURL(/\/login/);
+}
+
+// HR of Alfa sets up the second factor once per run (stage 2); later spec files
+// reuse the secret, kept in the test output folder (fictitious account).
+const SECRET_FILE = "test-results/e2e-hr-alfa-totp.txt";
+export const HR_ALFA = "hr@alfa.test";
+
+export function rememberHrAlfaSecret(secret: string) {
+  mkdirSync(path.dirname(SECRET_FILE), { recursive: true });
+  writeFileSync(SECRET_FILE, secret, { mode: 0o600 });
+}
+
+/** Signs in as HR of Alfa with 2FA, setting the second factor up if this run has not done it yet. */
+export async function hrAlfa(page: Page) {
+  if (existsSync(SECRET_FILE)) return signInWith2fa(page, HR_ALFA, readFileSync(SECRET_FILE, "utf8").trim());
+  await signIn(page, HR_ALFA);
+  rememberHrAlfaSecret(await setUpSecondFactor(page));
 }

@@ -6,7 +6,8 @@
 
 **Etapa 1 — Fundație: FINALIZATĂ.**
 **Etapa 2 — Personal: FINALIZATĂ** (product owner-ul a cerut continuarea fără confirmare intermediară, cu raportare la final).
-Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte adiționale, registre, suspendare/încetare/reangajare, nota de lichidare).
+**Etapa 3 — Documente: FINALIZATĂ.**
+Urmează: **Etapa 4 — Concedii și contul de angajat.**
 
 ## Sesiuni
 
@@ -39,6 +40,19 @@ Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte ad
 - Date fictive: Alfa – 27 de persoane (5 departamente, 2 niveluri de manageri, 2 străini, un cumul de funcții, un reangajat, istoric AA, o modificare programată, persoane în întreținere, un document); Beta – 3 persoane.
 - Teste: 134 teste unitare/integrare (inclusiv izolare între firme pentru toate datele noi) + 22 teste în browser. Toate trec.
 
+### 2026-12-07 — Sesiunea 3 (etapa 3)
+- **Motor de modele** (.docx cu `{{câmpuri}}`, condiții, blocuri, bucle în tabele): `src/server/templates/render.ts`. Câmpurile sunt documentate în [`docs/TEMPLATE_FIELDS.md`](TEMPLATE_FIELDS.md).
+- **Modele marcate:** contract individual de muncă (durată nedeterminată/determinată, telemuncă), act adițional compus din blocurile clauzelor modificate (salariu, funcție, loc de muncă, mod de lucru, program, durată, CO, preavize, alte clauze), decizia de încetare a suspendării (Word, după formatul deciziei de suspendare), dispoziția de încetare, nota de lichidare, notificarea de încetare în perioada de probă.
+- **Generare:** platforma arată ce lipsește înainte de generare; câmpurile manuale (număr/dată decizie etc.) se completează în formular; înregistrare opțională în registru. Fișierul nu se păstrează: în jurnal rămân valorile și versiunea modelului; Word / PDF (LibreOffice) / previzualizare și tipărire se refac la cerere.
+- **Evidența documentelor:** generat → „așteaptă copia semnată” (la prima descărcare) → „semnat” (scanul încărcat intră în dosar, categoria „Contracte și acte semnate”). Ecran nou **Documente** cu ce așteaptă semnătura și de când.
+- **Modelele firmei:** HR poate încărca o versiune proprie (verificată: câmpuri necunoscute refuzate, cele obligatorii lipsă semnalate), activa o versiune anterioară, descărca modelul curent. Setări firmă → **Documente** (data plății salariului, metoda de plată, termen de contestare, emitent, SSM, valori implicite pentru telemuncă).
+- **Suspendare** (temeiuri din listă sau text manual, suprapuneri refuzate, reluare) și **încetare** (temeiuri cu categoria pentru fluctuație, data propusă la demisie din preaviz, ultima zi lucrată, CO cuvenit/efectuat/de compensat, lichidare cu listă de verificare și debite, anulare dacă a fost introdusă greșit). La data încetării contractul devine încetat automat și contul de angajat pierde rolul; la data suspendării contractul apare „suspendat”. Reangajarea = contract nou pe aceeași persoană.
+- **Registre** (contracte, intrări, ieșiri, adeverințe): număr propus = ultimul + 1, număr de pornire configurabil, avertizare la duplicat sau sub numărul de pornire (se poate confirma).
+- **Import Excel:** foi noi **Modificări** (o modificare = marcă + dată; rândurile cu aceeași marcă și dată formează un singur act adițional), **Suspendări**, **Încetări** — pentru contracte existente sau create în același fișier. La verificare, platforma încearcă tot importul într-o tranzacție anulată și arată rândurile pe care le-ar refuza.
+- Programele de lucru au acum ora de început/sfârșit, pauza și zilele (apar în contract).
+- Date fictive noi: un concediu fără plată în curs, o suspendare încheiată, o demisie în preaviz, încetarea contractului vechi al reangajatului, registre cu înregistrări, valori pentru documente.
+- Teste: 162 teste unitare/integrare (inclusiv izolare între firme pentru documente, suspendări, încetări, registre) + 28 teste în browser. Toate trec.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -57,7 +71,12 @@ Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte ad
 | Câmpurile care cer act adițional: salariu, funcție/COR/tip, normă/ore, program, punct de lucru, mod de lucru, durată/final/temei, zile CO, preavize, tichet. Departament, echipă, centru de cost, manager: doar istoric, **fără AA** | Nu sunt clauze ale CIM. **De confirmat de product owner.** |
 | Modificările programate se aplică la deschiderea ecranelor de personal (fără proces separat) | Simplu și suficient acum; la găzduire se poate adăuga un job zilnic. |
 | Fișierele se păstrează pe disc privat (`STORAGE_DIR`); la găzduire se mută într-un serviciu de stocare criptat din UE | Același cod, altă destinație. |
-| Datele importate peste un contract existent sunt **corecturi** (jurnalizate), nu modificări cu AA | Modificările cu dată de aplicare se vor importa prin foaia „Modificări” (etapa 3). |
+| Datele importate peste un contract existent sunt **corecturi** (jurnalizate), nu modificări cu AA | Modificările cu dată de aplicare se importă prin foaia „Modificări”. |
+| Documentele generate **nu se stochează**; se refac din valorile salvate + versiunea modelului | Fără copii necontrolate ale datelor personale; orice descărcare e identică cu originalul. |
+| PDF prin **LibreOffice** pe server (`SOFFICE_PATH`); dacă lipsește, rămân Word și tipărirea din browser | Fidelitate bună la .docx, fără serviciu extern. |
+| Statusul contractului (suspendat / încetat) se actualizează la deschiderea ecranelor, ca modificările programate | Același mecanism, fără proces separat. |
+| La încetare, contul angajatului pierde rolul de angajat (dacă nu mai are alt contract activ); persoana și istoricul rămân | SPEC §6.5. |
+| Registrul contractelor propune ca număr de înregistrare numărul contractului | **De confirmat.** |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -65,19 +84,21 @@ Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte ad
 - `invitation` (hash-ul tokenului, expirare, folosit / revocat), `login_throttle` (încercări greșite), `dev_email` (căsuța de test).
 - `holiday_override` (corecții de calendar pe firmă: zi adăugată / sărbătoare scoasă, cu motiv).
 - `audit_log`: firmă, cine, acțiune, entitate, rezumat, modificări `{câmp: {old, new}}`, IP, browser.
+- Etapa 3: `document_template` (versiunile firmei), `document_setting`, `generated_document` (valori + versiune model + stare), `register` / `register_entry`, `suspension`, `termination` (cifrele de lichidare, debite, listă de verificare), `work_schedule.start_time/end_time/break_minutes/work_days`. Toate cu RLS + trigger care refuză legarea de date din altă firmă (`drizzle/0005_documents_rls.sql`).
 - Etapa 2: `person.work_email/work_phone` (contact de serviciu, vizibil în organigramă), `person.user_id` (contul de angajat, etapa 4), `work_schedule`, `document_category.is_sensitive` (ascunse managerilor), `contract_change.status` (programată/aplicată) + `addendum_no`, `import_batch` (fișierul verificat, valabil o oră).
 - Amânate: sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
 1. **Trimitere greșită:** §6.1 pct. 5 trimite la „6.20” pentru exportul complet; corect e §6.21. Am presupus 6.21.
-2. **Modelul de contract nu are încă câmpuri** (e în `templates/originale_de_marcat/`). La fel: cererile de demisie/încetare, notificările de probă, dispoziția de încetare, nota de lichidare, cererile CFP/CS, documentele de angajare, regulamentul intern. Se marchează la etapa 3; product owner-ul confirmă maparea.
-3. **Decizia de încetare a suspendării** există doar ca PDF; e nevoie de varianta Word.
+2. Modelele de contract, act adițional, dispoziție de încetare, notă de lichidare și notificare de probă au fost marcate în etapa 3 (maparea în `docs/TEMPLATE_FIELDS.md`, **de confirmat de product owner**). Cererile angajatului (demisie, CFP/CS etc.), documentele de angajare și regulamentul intern se marchează odată cu contul de angajat (etapa 4).
+3. Decizia de încetare a suspendării exista doar ca PDF; am creat varianta Word după formatul deciziei de suspendare (**de verificat textul**).
 
 ## Întrebări deschise (pentru product owner)
 - **Cine semnează „Se aprobă”** pe cereri? Cererea CO folosește `{{reprezentant_nume}}`; celelalte cereri de concediu folosesc `{{director_nume}}` + `{{manager_nume}}`.
 - **Confirmare 2FA obligatoriu** pentru HR și administrator (implementat așa).
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
+- **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
 - **Găzduirea unei versiuni de test online** (ex. Vercel regiunea Frankfurt + Supabase Frankfurt), ca product owner-ul să testeze fără instalare locală.
 - Din SPEC §14: notificări, regula de rotunjire CO, numerele de pornire ale registrelor, băncile, furnizorul SMS, lista rudelor, accesul administratorului în producție.
 
@@ -87,7 +108,7 @@ Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte ad
 - [x] Limitarea încercărilor de autentificare
 - [x] 2FA pentru HR și administrator
 - [x] Jurnal de acces
-- [x] Fișiere private cu URL-uri semnate (dosarul angajatului)
+- [x] Fișiere private cu URL-uri semnate (dosarul angajatului); documentele generate nu se stochează
 - [ ] Criptare la stocare (configurare la găzduire) și HTTPS
 - [ ] Backup automat
 - [ ] Furnizor SMTP real pentru emailuri
@@ -96,4 +117,4 @@ Urmează: **Etapa 3 — Documente** (motor de modele .docx, contract și acte ad
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 3 — Documente: motor de modele (.docx cu `{{câmpuri}}`, bucle, condiții), `docs/TEMPLATE_FIELDS.md`, contract + acte adiționale compuse din blocurile modificărilor, evidența documentelor generate și a copiilor semnate, registre, suspendare/încetare/reangajare, nota de lichidare, foile Modificări/Suspendări/Încetări în import.
+Etapa 4 — Concedii și contul de angajat: cereri de concediu cu aprobare, solduri CO, contul angajatului (date proprii, documente proprii, cereri), vizibilitatea managerilor, marcarea modelelor de cereri.
