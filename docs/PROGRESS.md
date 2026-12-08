@@ -112,6 +112,15 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - **Costul pe departament / centru de cost:** cost de bază (salarii de bază) și cost real (din statele aprobate), două bare pe fiecare rând, tabel și Excel cu ambele coloane, notă cu lunile folosite.
 - Termenul de ștergere a datelor rămâne de discutat separat.
 
+
+### 2026-12-08 — Versiunea de test online (Vercel + Supabase)
+- Baza de date: proiect Supabase „platforma-hcm-test” (Frankfurt, plan gratuit). Proiectul „lidpass-staging” a fost pus pe pauză (limita de 2 proiecte gratuite active), cu acordul product owner-ului.
+- Aplicația: proiect Vercel „platforma-hcm”, legat de GitHub; fiecare push pe `main` publică automat.
+- La publicare (`scripts/deploy-db.ts`, din `vercel.json`): se aplică migrațiile; datele fictive se încarcă **doar dacă baza e goală** și doar cu `TEST_SEED=1`.
+- Roluri în baza de date: `hcm_owner` (structura) și `hcm_app` (aplicația, fără ocolirea RLS), prin pooler-ul Supabase, cu conexiune criptată.
+- Doar pentru versiunea de test: 2FA nu e obligatoriu (`REQUIRE_2FA_FOR_PRIVILEGED=false`); căsuța de email de test (`/dev/emails`) e deschisă doar administratorului platformei (`TEST_MAILBOX=1`); fișierele încărcate stau în `/tmp` și nu sunt permanente; lipsesc `pdftoppm` și LibreOffice (paginile documentelor de luat la cunoștință și PDF-urile generate).
+- **Înainte de date reale:** stocare permanentă a fișierelor, SMTP real, 2FA obligatoriu, verificarea certificatului bazei de date, fără `TEST_SEED` / `TEST_MAILBOX`.
+
 ## Decizii luate
 
 | Decizie | Motiv |
