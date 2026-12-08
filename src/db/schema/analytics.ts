@@ -110,3 +110,16 @@ export const dashboardLayout = pgTable(
   },
   (t) => [unique("dashboard_layout_uq").on(t.companyId, t.userId)],
 );
+
+/**
+ * Alert thresholds of a company (SPEC §6.20), set by HR: how many days ahead
+ * each kind of alert appears and becomes urgent, and which kinds are on.
+ * Missing values fall back to the platform defaults (src/lib/alerts.ts).
+ */
+export const alertSetting = pgTable("alert_setting", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: companyRef().unique(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  updatedByName: text("updated_by_name"),
+  updatedAt: ts("updated_at"),
+});

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { AlertList } from "@/components/alerts/alert-list";
 import { PageHeader } from "@/components/page-header";
-import { ALERT_KIND_LABELS, alertCounts, type AlertKind } from "@/lib/alerts";
+import { ALERT_KIND_LABELS, alertCounts, daysText, type AlertKind } from "@/lib/alerts";
 import { cn } from "@/lib/utils";
 import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
-import { hrAlerts } from "@/server/alerts";
+import { getAlertSettings, hrAlerts } from "@/server/alerts";
 
 export const metadata = { title: "Alerte" };
 
@@ -13,6 +13,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const viewer = await requireCompanyRole(["hr"]);
   const sp = await searchParams;
   const all = await hrAlerts(await leaveActorOf(viewer));
+  const id = (await getAlertSettings(viewer.companyId)).days.identity;
   const kind = sp.kind && sp.kind in ALERT_KIND_LABELS ? (sp.kind as AlertKind) : null;
   const shown = kind ? all.filter((a) => a.kind === kind) : all;
   const counts = alertCounts(all);
@@ -22,8 +23,13 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     <div className="grid min-w-0 gap-4">
       <PageHeader
         title="Alerte"
-        description={`${counts.total} ${counts.total === 1 ? "alertă" : "alerte"}: ${counts.danger} depășite, ${counts.warning} urgente. Actele și permisele apar cu 60 de zile înainte de expirare și devin urgente cu 30 de zile înainte. O alertă dispare când datele sunt actualizate.`}
+        description={`${counts.total} ${counts.total === 1 ? "alertă" : "alerte"}: ${counts.danger} depășite, ${counts.warning} urgente. Actele și permisele apar cu ${daysText(id.notice)} înainte de expirare și devin urgente cu ${daysText(id.urgent)} înainte. O alertă dispare când datele sunt actualizate.`}
       />
+      <p className="-mt-2 text-sm">
+        <Link href="/app/settings/alerts" className="text-primary hover:underline">
+          Modificați pragurile alertelor
+        </Link>
+      </p>
       {kinds.length > 1 ? (
         <nav className="flex flex-wrap gap-2" aria-label="Filtru tip alertă">
           <Link href="/app/alerts" className={chip(!kind)}>

@@ -210,22 +210,43 @@ export function DataTable({ data, names, header }: { data: SeriesPoint[]; names:
   );
 }
 
-/** Horizontal bars for categories: readable in a narrow card, labels never rotated. */
-export function HBarChart({ data, title, unit }: { data: SeriesPoint[]; title: string; unit: string }) {
-  const max = Math.max(...data.map((d) => d.value), 1);
+/** Horizontal bars for categories: readable in a narrow card, labels never rotated. A second series shows as a second bar. */
+export function HBarChart({ data, title, unit, names }: { data: SeriesPoint[]; title: string; unit: string; names?: [string, string?] }) {
+  const two = !!names?.[1];
+  const max = Math.max(...data.map((d) => Math.max(d.value, two ? (d.value2 ?? 0) : 0)), 1);
+  const u = unit ? ` ${unit}` : "";
+  const bar = (v: number, color: string) => (
+    <div className="h-2 rounded-sm bg-muted">
+      <div className="h-2 rounded-r" style={{ width: `${(v / max) * 100}%`, background: color, minWidth: v > 0 ? 2 : 0 }} />
+    </div>
+  );
   return (
-    <ul className="grid gap-2 text-xs" aria-label={title}>
-      {data.map((d, i) => (
-        <li key={i} title={`${d.label}: ${fmt(d.value)}${unit ? ` ${unit}` : ""}`}>
-          <div className="mb-0.5 flex justify-between gap-2">
-            <span className="truncate">{d.label}</span>
-            <span className="tabular-nums text-muted-foreground">{fmt(d.value)}</span>
-          </div>
-          <div className="h-2 rounded-sm bg-muted">
-            <div className="h-2 rounded-r" style={{ width: `${(d.value / max) * 100}%`, background: SERIES[0], minWidth: d.value > 0 ? 2 : 0 }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="grid gap-2">
+      {two ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {names!.map((n, i) => (
+            <span key={i} className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-2.5 rounded-sm" style={{ background: SERIES[i] }} />
+              {n}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <ul className="grid gap-2 text-xs" aria-label={title}>
+        {data.map((d, i) => (
+          <li key={i} title={two ? `${d.label}: ${names![0]} ${fmt(d.value)}${u}; ${names![1]} ${fmt(d.value2 ?? 0)}${u}` : `${d.label}: ${fmt(d.value)}${u}`}>
+            <div className="mb-0.5 flex justify-between gap-2">
+              <span className="truncate">{d.label}</span>
+              <span className="whitespace-nowrap tabular-nums text-muted-foreground">
+                {fmt(d.value)}
+                {two ? ` · ${fmt(d.value2 ?? 0)}` : null}
+              </span>
+            </div>
+            {bar(d.value, SERIES[0])}
+            {two ? <div className="mt-0.5">{bar(d.value2 ?? 0, SERIES[1])}</div> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

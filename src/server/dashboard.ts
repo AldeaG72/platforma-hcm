@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { withContext } from "@/db/context";
-import { contract, costCenter, dashboardLayout, department, leaveRequest, leaveType, person, termination, workPoint } from "@/db/schema";
+import { contract, costCenter, dashboardLayout, department, leaveRequest, leaveType, payrollMonth, payrollStatement, payrollStatementLine, person, termination, workPoint } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { DEFAULT_LAYOUT, foldOther, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
 import { formatRo, type IsoDate } from "@/lib/dates";
@@ -72,6 +72,10 @@ export type WidgetData = {
   list?: { primary: string; secondary?: string; href?: string; tone?: "danger" | "warning" }[];
   more?: { text: string; href: string };
   empty?: string;
+  /** A note under the chart (e.g. which payroll months the real cost uses). */
+  note?: string;
+  /** Unit for the chart values ("lei"). */
+  unit?: string;
   /** The data behind the element, for the Excel export. */
   sheet: ReportSheet;
 };
@@ -115,6 +119,18 @@ function loaders(actor: LeaveActor, today: IsoDate) {
         }),
       ),
     alerts: () => once("alerts", () => companyAlerts(actor.companyId, today)),
+    /** Employer total cost per contract from the approved payroll statements of these months. */
+    payrollCost: (months: string[]) =>
+      once(`payroll:${months.join(",")}`, () =>
+        withContext({ companyId: actor.companyId }, (tx) =>
+          tx
+            .select({ month: payrollMonth.month, contractId: payrollStatementLine.contractId, totalCost: payrollStatementLine.totalCost })
+            .from(payrollStatementLine)
+            .innerJoin(payrollStatement, eq(payrollStatement.id, payrollStatementLine.statementId))
+            .innerJoin(payrollMonth, eq(payrollMonth.id, payrollStatement.payrollMonthId))
+            .where(and(eq(payrollStatement.isCurrent, true), eq(payrollMonth.status, "approved"), inArray(payrollMonth.month, months.length ? months : ["-"]))),
+        ),
+      ),
     leaveRows: (from: IsoDate, to: IsoDate) =>
       once(`leave:${from}:${to}`, () =>
         withContext({ companyId: actor.companyId }, (tx) =>
@@ -132,14 +148,57 @@ function loaders(actor: LeaveActor, today: IsoDate) {
 
 type Loaders = ReturnType<typeof loaders>;
 
-async function distribution(L: Loaders, today: IsoDate, name: string, header: string, labelOf: (r: Awaited<ReturnType<Loaders["contracts"]>>["rows"][number], k: Awaited<ReturnType<Loaders["contracts"]>>) => string, order?: readonly string[], weight?: (r: Awaited<ReturnType<Loaders["contracts"]>>["rows"][number]) => number): Promise<WidgetData> {
+async function distribution(L: Loaders, today: IsoDate, name: string, header: string, labelOf: (r: Awaited<ReturnType<Loaders["contracts"]>>["rows"][number], k: Awaited<ReturnType<Loaders["contracts"]>>) => string, order?: readonly string[]): Promise<WidgetData> {
   const k = await L.contracts();
   const active = k.rows.filter((r) => activeOn(r.c, r.end, today));
   const counts = new Map<string, number>();
-  for (const r of active) counts.set(labelOf(r, k), (counts.get(labelOf(r, k)) ?? 0) + (weight ? weight(r) : 1));
+  for (const r of active) counts.set(labelOf(r, k), (counts.get(labelOf(r, k)) ?? 0) + 1);
   const raw = order ? [...order.map((label) => ({ label, value: counts.get(label) ?? 0 }))] : [...counts].map(([label, value]) => ({ label, value }));
   const series = order ? raw : foldOther(raw, 8);
-  return { series, seriesNames: [weight ? "Lei / lună" : "Angajați"], empty: active.length ? undefined : "Nu există angajați activi.", sheet: seriesSheet(name, header, order ? raw : [...raw].sort((a, b) => b.value - a.value), [weight ? "Lei / lună" : "Angajați"]) };
+  return { series, seriesNames: ["Angajați"], empty: active.length ? undefined : "Nu există angajați activi.", sheet: seriesSheet(name, header, order ? raw : [...raw].sort((a, b) => b.value - a.value), ["Angajați"]) };
+}
+
+type ContractRow = Awaited<ReturnType<Loaders["contracts"]>>["rows"][number];
+type Contracts = Awaited<ReturnType<Loaders["contracts"]>>;
+
+/**
+ * Cost per department or cost center, two ways (de confirmat): the base cost
+ * is the sum of the base salaries of the active contracts (monthly); the real
+ * cost is the employer total cost from the approved payroll statements of the
+ * period, as a monthly average, grouped by the contract's current department or
+ * cost center.
+ */
+async function costBy(L: Loaders, today: IsoDate, period: DashboardPeriod, months: string[], name: string, header: string, labelOf: (r: ContractRow, k: Contracts) => string): Promise<WidgetData> {
+  const k = await L.contracts();
+  const base = new Map<string, number>();
+  const real = new Map<string, number>();
+  for (const r of k.rows.filter((r) => activeOn(r.c, r.end, today))) base.set(labelOf(r, k), (base.get(labelOf(r, k)) ?? 0) + Number(r.c.baseSalary ?? 0));
+  // "luna aceasta": the latest approved statement among the months shown
+  const all = await L.payrollCost(months);
+  const latest = all.reduce((m, l) => (l.month > m ? l.month : m), "");
+  const lines = period === "month" ? all.filter((l) => l.month === latest) : all;
+  const paidMonths = [...new Set(lines.map((l) => l.month))].sort();
+  const byId = new Map(k.rows.map((r) => [r.c.id, r]));
+  for (const l of lines) {
+    const r = byId.get(l.contractId);
+    const label = r ? labelOf(r, k) : "—";
+    real.set(label, (real.get(label) ?? 0) + Number(l.totalCost ?? 0));
+  }
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const labels = [...new Set([...base.keys(), ...real.keys()])];
+  const raw = labels.map((label) => ({ label, value: round(base.get(label) ?? 0), value2: paidMonths.length ? round((real.get(label) ?? 0) / paidMonths.length) : 0 }));
+  const names: [string, string] = ["Cost de bază (lei/lună)", "Cost real din state (lei/lună)"];
+  const note = paidMonths.length
+    ? `Costul real: media lunară din ${paidMonths.length === 1 ? "statul aprobat pe" : `cele ${paidMonths.length} state aprobate pe`} ${paidMonths.map(monthNameRo).join(", ")} (cost total angajator, inclusiv CAM).`
+    : "Costul real apare după ce statele de plată din perioadă sunt aprobate.";
+  return {
+    series: foldOther(raw, 8),
+    seriesNames: names,
+    unit: "lei",
+    note,
+    empty: raw.length ? undefined : "Nu există angajați activi sau state aprobate.",
+    sheet: seriesSheet(name, header, [...raw].sort((a, b) => b.value - a.value), names),
+  };
 }
 
 async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: DashboardPeriod, today: IsoDate): Promise<WidgetData> {
@@ -242,9 +301,9 @@ async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: Da
     case "seniority":
       return distribution(L, today, "Vechime", "Vechime", (r) => seniorityBand(r.c.startDate, today), SENIORITY_BANDS);
     case "cost_by_department":
-      return distribution(L, today, "Cost pe departament", "Departament", deptOf, undefined, (r) => Number(r.c.baseSalary ?? 0));
+      return costBy(L, today, period, range.months, "Cost pe departament", "Departament", deptOf);
     case "cost_by_center":
-      return distribution(L, today, "Cost pe centru de cost", "Centru de cost", (r, k) => (r.c.costCenterId ? (k.center.get(r.c.costCenterId) ?? "—") : "Fără centru de cost"), undefined, (r) => Number(r.c.baseSalary ?? 0));
+      return costBy(L, today, period, range.months, "Cost pe centru de cost", "Centru de cost", (r, k) => (r.c.costCenterId ? (k.center.get(r.c.costCenterId) ?? "—") : "Fără centru de cost"));
   }
 }
 

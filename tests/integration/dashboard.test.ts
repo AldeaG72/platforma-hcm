@@ -1,5 +1,6 @@
 // The customizable HR dashboard against the test database (SPEC §6.16): own
 // layout, company default for new users, data of the elements, HR only, isolation.
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb } from "@/db/client";
 import * as s from "@/db/schema";
@@ -100,11 +101,42 @@ describe("element data", () => {
     expect((await widgetData(hr("u1"), "headcount", "year", TODAY)).kpi?.value).toBe("2");
     expect((await widgetData(hr("u1", otherId), "headcount", "year", TODAY)).kpi?.value).toBe("1");
     expect((await widgetData(hr("u1"), "by_department", "year", TODAY)).series).toEqual([{ label: "Vânzări", value: 2 }]);
-    expect((await widgetData(hr("u1"), "cost_by_department", "year", TODAY)).series).toEqual([{ label: "Vânzări", value: 10000 }]);
+    const noPayroll = await widgetData(hr("u1"), "cost_by_department", "year", TODAY);
+    expect(noPayroll.series).toEqual([{ label: "Vânzări", value: 10000, value2: 0 }]);
+    expect(noPayroll.note).toContain("după ce statele");
     const hires = await widgetData(hr("u1"), "hires_exits", "year", TODAY);
     expect(hires.series?.find((p) => p.label === "mar. 26")).toEqual({ label: "mar. 26", value: 2, value2: 0 });
     const trend = await widgetData(hr("u1"), "headcount_trend", "year", TODAY);
     expect(trend.series?.map((p) => p.value)).toEqual([0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]);
+  });
+
+  it("real cost comes from approved statements only, as a monthly average, per company", async () => {
+    const contracts = await owner.db.select({ id: s.contract.id, companyId: s.contract.companyId, salary: s.contract.baseSalary }).from(s.contract);
+    const ana = contracts.find((c) => c.companyId === companyId && c.salary === "6000.00")!;
+    const bia = contracts.find((c) => c.companyId === companyId && c.salary === "4000.00")!;
+    const stranger = contracts.find((c) => c.companyId === otherId)!;
+    const month = async (company: string, m: string, status: "approved" | "statement_uploaded", lines: [string, number][], current = true) => {
+      const [pm] = await owner.db.insert(s.payrollMonth).values({ companyId: company, month: m, status }).onConflictDoNothing().returning();
+      const pmId = pm?.id ?? (await owner.db.select().from(s.payrollMonth).where(eq(s.payrollMonth.month, m))).find((x) => x.companyId === company)!.id;
+      const [st] = await owner.db.insert(s.payrollStatement).values({ companyId: company, payrollMonthId: pmId, fileName: "stat.xlsx", isCurrent: current, uploadedByName: "Furnizor", uploadedByRole: "provider" }).returning();
+      await owner.db.insert(s.payrollStatementLine).values(lines.map(([contractId, totalCost], i) => ({ companyId: company, statementId: st.id, contractId, employeeNo: String(i), name: "X", totalCost })));
+    };
+    await month(companyId, "2026-10", "approved", [[ana.id, 7500], [bia.id, 5000]]);
+    await month(companyId, "2026-11", "approved", [[ana.id, 7700], [bia.id, 5200]]);
+    await month(companyId, "2026-11", "approved", [[ana.id, 99999]], false); // an earlier upload, replaced
+    await month(companyId, "2026-12", "statement_uploaded", [[ana.id, 88888]]); // not approved yet
+    await month(otherId, "2026-11", "approved", [[stranger.id, 77777]]);
+
+    const year = await widgetData(hr("u1"), "cost_by_department", "year", TODAY);
+    expect(year.series).toEqual([{ label: "Vânzări", value: 10000, value2: (12500 + 12900) / 2 }]);
+    expect(year.seriesNames).toEqual(["Cost de bază (lei/lună)", "Cost real din state (lei/lună)"]);
+    expect(year.note).toContain("octombrie 2026, noiembrie 2026");
+    expect(year.sheet.rows).toEqual([{ label: "Vânzări", value: 10000, value2: 12700 }]);
+    // "luna aceasta": the latest approved statement
+    expect((await widgetData(hr("u1"), "cost_by_department", "month", TODAY)).series).toEqual([{ label: "Vânzări", value: 10000, value2: 12900 }]);
+    expect((await widgetData(hr("u1"), "cost_by_center", "year", TODAY)).series).toEqual([{ label: "Fără centru de cost", value: 10000, value2: 12700 }]);
+    // the other company sees only its own statement
+    expect((await widgetData(hr("u1", otherId), "cost_by_department", "year", TODAY)).series).toEqual([{ label: "Fără departament", value: 9000, value2: 77777 }]);
   });
 
   it("every element computes, with an export sheet", async () => {

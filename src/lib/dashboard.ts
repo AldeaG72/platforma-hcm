@@ -48,8 +48,8 @@ export const WIDGETS: { key: WidgetKey; title: string; description: string; char
   { key: "age", title: "Vârstă", description: "Grupe de vârstă ale angajaților activi.", charts: ["bar", "pie"] },
   { key: "seniority", title: "Vechime în firmă", description: "Grupe de vechime ale angajaților activi.", charts: ["bar", "pie"] },
   { key: "negative_balances", title: "Solduri CO negative", description: "Angajați care au luat mai mult CO decât li se cuvine în an.", charts: [] },
-  { key: "cost_by_department", title: "Cost pe departament", description: "Suma salariilor de bază din profil (lunar).", charts: ["bar", "pie"] },
-  { key: "cost_by_center", title: "Cost pe centru de cost", description: "Suma salariilor de bază din profil (lunar).", charts: ["bar", "pie"] },
+  { key: "cost_by_department", title: "Cost pe departament", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
+  { key: "cost_by_center", title: "Cost pe centru de cost", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
 ];
 
 export const WIDGET_KEYS = WIDGETS.map((w) => w.key);
@@ -125,9 +125,13 @@ const SHORT = ["ian.", "feb.", "mar.", "apr.", "mai", "iun.", "iul.", "aug.", "s
 export const shortMonth = (month: string) => `${SHORT[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
 
 /** Keeps the largest `max - 1` slices and folds the rest into "Altele" (fixed hue order, never cycled). */
-export function foldOther<T extends { label: string; value: number }>(rows: T[], max = 7): { label: string; value: number }[] {
-  const sorted = [...rows].sort((a, b) => b.value - a.value);
+export function foldOther<T extends { label: string; value: number; value2?: number }>(rows: T[], max = 7): SeriesPoint[] {
+  const key = (r: T) => Math.max(r.value, r.value2 ?? 0);
+  const sorted = [...rows].sort((a, b) => key(b) - key(a)).map((r) => (r.value2 === undefined ? { label: r.label, value: r.value } : { label: r.label, value: r.value, value2: r.value2 }));
   if (sorted.length <= max) return sorted;
   const head = sorted.slice(0, max - 1);
-  return [...head, { label: "Altele", value: sorted.slice(max - 1).reduce((s, r) => s + r.value, 0) }];
+  const tail = sorted.slice(max - 1);
+  const other: SeriesPoint = { label: "Altele", value: tail.reduce((s, r) => s + r.value, 0) };
+  if (tail.some((r) => r.value2 !== undefined)) other.value2 = tail.reduce((s, r) => s + (r.value2 ?? 0), 0);
+  return [...head, other];
 }

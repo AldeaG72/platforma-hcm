@@ -1,12 +1,14 @@
 // In-app alerts against the test database (SPEC §6.20): every source, HR only,
-// the manager sees only the team and only some kinds, isolation between companies.
+// the manager sees only themselves and the team, by the visibility rules,
+// thresholds set by HR per company, isolation between companies.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb } from "@/db/client";
 import * as s from "@/db/schema";
 import type { AuditActor } from "@/lib/audit";
 import { makeCnp } from "@/lib/validation/cnp";
-import { companyAlerts, hrAlerts, managerAlerts } from "@/server/alerts";
+import { DEFAULT_ALERT_SETTINGS } from "@/lib/alerts";
+import { companyAlerts, getAlertSettings, hrAlerts, managerAlerts, saveAlertSettings } from "@/server/alerts";
 import { createCompany } from "@/server/companies";
 import { AccessError, type LeaveActor } from "@/server/leave";
 import { createEmployee } from "@/server/personnel";
@@ -127,7 +129,73 @@ describe("manager alerts", () => {
     expect(alerts.every((a) => a.href === "/app/team")).toBe(true);
   });
 
-  it("an employee without a team has no alerts", async () => {
-    expect(await managerAlerts(actorOf(bogdan), TODAY)).toEqual([]);
+  it("never shows people outside the team (Bogdan's addendum stays hidden)", async () => {
+    const alerts = await managerAlerts(actorOf(boss), TODAY);
+    expect(alerts.some((a) => a.personId === bogdan || a.personId === stranger)).toBe(false);
+  });
+
+  it("shows team identity documents only when HR allows them", async () => {
+    const [rule] = await owner.db.insert(s.managerVisibility).values({ companyId, managerPersonId: null, fields: { identity: true } }).returning();
+    try {
+      const alerts = await managerAlerts(actorOf(boss), TODAY);
+      expect(alerts.map((a) => a.kind)).toContain("id_expiry");
+    } finally {
+      await owner.db.delete(s.managerVisibility).where(eq(s.managerVisibility.id, rule.id));
+    }
+  });
+
+  it("an employee sees their own alerts, marked and linked to their account", async () => {
+    const alerts = await managerAlerts(actorOf(bogdan), TODAY);
+    expect(alerts.map((a) => [a.kind, a.name, a.href])).toEqual([
+      ["addendum", "Alertă Bogdan (dvs.)", "/app/me"],
+      ["contract_end", "Alertă Bogdan (dvs.)", "/app/me"],
+      ["permit_expiry", "Alertă Bogdan (dvs.)", "/app/me/profile"],
+    ]);
+  });
+});
+
+const formOf = (settings = DEFAULT_ALERT_SETTINGS, changes: Record<string, string | null> = {}) => {
+  const m = new Map<string, string>([["signatureUrgentAfter", String(settings.signatureUrgentAfter)]]);
+  for (const [k, on] of Object.entries(settings.enabled)) if (on) m.set(`on_${k}`, "on");
+  for (const [k, t] of Object.entries(settings.days)) {
+    m.set(`notice_${k}`, String(t.notice));
+    m.set(`urgent_${k}`, String(t.urgent));
+  }
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) m.delete(k);
+    else m.set(k, v);
+  }
+  return m;
+};
+
+describe("alert thresholds set by HR", () => {
+  it("only HR changes them, and invalid values are refused", async () => {
+    await expect(saveAlertSettings(actorOf(boss), formOf())).rejects.toThrow(AccessError);
+    const res = await saveAlertSettings(hr(), formOf(undefined, { urgent_identity: "90" }));
+    expect(res.ok).toBe(false);
+  });
+
+  it("custom thresholds and switched-off kinds change the alerts, only for that company", async () => {
+    try {
+      // identity documents: 10 days ahead, urgent at 5 → Ana's card (20 days) and Bogdan's permit (50) drop out; probation off
+      const res = await saveAlertSettings(hr(), formOf(undefined, { notice_identity: "10", urgent_identity: "5", on_probation: null, notice_contract_end: "60", urgent_contract_end: "30" }));
+      expect(res).toEqual({ ok: true });
+      const kinds = (await hrAlerts(hr(), TODAY)).map((a) => [a.kind, a.severity]);
+      expect(kinds).toEqual([
+        ["document_expiry", "danger"],
+        ["addendum", "warning"],
+        ["contract_end", "warning"],
+      ]);
+      // the manager is filtered by the same settings
+      expect((await managerAlerts(actorOf(boss), TODAY)).map((a) => a.kind)).toEqual(["document_expiry"]);
+      // the other company keeps the defaults
+      expect((await getAlertSettings(otherId)).days.identity).toEqual({ notice: 60, urgent: 30 });
+      expect((await hrAlerts(hr(otherId), TODAY)).map((a) => a.name)).toEqual(["Alertă Străin"]);
+      const audit = await owner.db.select().from(s.auditLog).where(eq(s.auditLog.action, "alert_setting.updated"));
+      expect(audit).toHaveLength(1);
+      expect(audit[0].companyId).toBe(companyId);
+    } finally {
+      await owner.db.delete(s.alertSetting).where(eq(s.alertSetting.companyId, companyId));
+    }
   });
 });

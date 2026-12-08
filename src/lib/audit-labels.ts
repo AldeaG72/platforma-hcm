@@ -43,6 +43,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "work_schedule.created": "Program de lucru adăugat",
   "work_schedule.updated": "Program de lucru modificat",
   "report.exported": "Raport exportat în Excel",
+  "alert_setting.updated": "Pragurile alertelor modificate",
   "company.exported": "Export complet al firmei",
   "dashboard.saved": "Panou personalizat salvat",
   "dashboard.default_saved": "Panou implicit al firmei salvat",

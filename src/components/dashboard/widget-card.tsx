@@ -10,7 +10,7 @@ type Def = (typeof WIDGETS)[number];
 /** One element of the HR dashboard (SPEC §6.16): a number, a list or a chart, with its Excel export. */
 export function WidgetCard({ def, chart, data, period }: { def: Def; chart?: ChartType; data: WidgetData; period: DashboardPeriod }) {
   const names = data.seriesNames ?? ["Valoare"];
-  const unit = names[0] === "Lei / lună" ? "lei" : "";
+  const unit = data.unit ?? "";
   const hasSeries = !!data.series?.length && data.series.some((p) => p.value || p.value2);
   return (
     <Card className={cn("flex min-w-0 flex-col", def.wide && "md:col-span-2")} data-testid={`widget-${def.key}`}>
@@ -47,9 +47,10 @@ export function WidgetCard({ def, chart, data, period }: { def: Def; chart?: Cha
               ) : def.wide ? (
                 <BarChart data={data.series} names={names} title={def.title} />
               ) : (
-                <HBarChart data={data.series} title={def.title} unit={unit} />
+                <HBarChart data={data.series} title={def.title} unit={unit} names={names} />
               )}
-              {def.wide || chart === "line" ? <DataTable data={data.series} names={names} header={def.title} /> : null}
+              {data.note ? <p className="mt-2 text-xs text-muted-foreground">{data.note}</p> : null}
+              {def.wide || chart === "line" || names[1] ? <DataTable data={data.series} names={names} header={def.title} /> : null}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">{data.empty ?? "Nu există date pentru perioada aleasă."}</p>

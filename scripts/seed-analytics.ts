@@ -86,5 +86,29 @@ export async function seedAnalytics(db: Db, companyId: string, opts: { actorName
   const [{ max }] = await db.select({ max: sql<number | null>`max(${s.contractChange.addendumNo})` }).from(s.contractChange).where(eq(s.contractChange.contractId, target.c.id));
   await db.insert(s.contractChange).values({ companyId, contractId: target.c.id, field: "baseSalary", oldValue: target.c.baseSalary, newValue: String(Number(target.c.baseSalary ?? 0) + 500), effectiveDate: eff, reason: "Majorare salarială (exemplu fictiv)", addendumNo: (max ?? 0) + 1, status: "scheduled", createdByName: opts.actorName });
 
+  // 4. Two older payroll months with approved statements (fictitious amounts), so the
+  // dashboard shows the real cost next to the base cost. The previous month stays
+  // free for the payroll flow (stages 5–6).
+  const cur = opts.today.slice(0, 7);
+  const back = (n: number) => {
+    const [y, m] = cur.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 - n, 1));
+    return d.toISOString().slice(0, 7);
+  };
+  for (const [n, extra] of [[3, 0.03], [2, 0.05]] as const) {
+    const month = back(n);
+    const [pm] = await db.insert(s.payrollMonth).values({ companyId, month, status: "approved", approvedAt: days(n * 30 - 25), approvedByName: opts.actorName }).returning();
+    const [st] = await db.insert(s.payrollStatement).values({ companyId, payrollMonthId: pm.id, fileName: `Stat_${month}_fictiv.xlsx`, uploadedByName: "Furnizor (fictiv)", uploadedByRole: "provider" }).returning();
+    const lines = contracts
+      .filter((r) => r.c.startDate.slice(0, 7) <= month)
+      .map((r, i) => {
+        const base = Number(r.c.baseSalary ?? 0);
+        const gross = Math.round(base * (1 + extra + (i % 4) * 0.02) * 100) / 100; // bonuses / overtime, fictitious
+        const cam = Math.round(gross * 0.0225 * 100) / 100;
+        return { companyId, statementId: st.id, contractId: r.c.id, employeeNo: r.c.employeeNo, name: `${r.p.lastName} ${r.p.firstName}`, baseSalary: base, gross, cam, totalCost: Math.round((gross + cam) * 100) / 100 };
+      });
+    if (lines.length) await db.insert(s.payrollStatementLine).values(lines);
+  }
+
   return { documents: 2, confirmed };
 }

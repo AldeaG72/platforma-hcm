@@ -9,7 +9,7 @@ import { todayIso } from "@/server/personnel";
 
 export const metadata = { title: "Alertele echipei" };
 
-/** Alerts filtered for the manager (SPEC §6.20): only the team, no identity documents, salaries or medical details. */
+/** Alerts for the manager (SPEC §6.20): only about themselves and their people, by the manager visibility rules. */
 export default async function TeamAlertsPage() {
   const viewer = await requireCompanyRole(["manager"]);
   const actor = await leaveActorOf(viewer);
@@ -17,7 +17,7 @@ export default async function TeamAlertsPage() {
   const [alerts, pending] = await Promise.all([managerAlerts(actor, today), pendingForManager(actor)]);
   return (
     <>
-      <PageHeader title="Alerte" description="Perioade de probă și contracte care se încheie, documente cu termen și documente de luat la cunoștință neconfirmate în echipă." />
+      <PageHeader title="Alerte" description="Alertele dvs. și ale oamenilor din subordine: perioade de probă și contracte care se încheie, documente cu termen, acte adiționale, documente neconfirmate și solduri de concediu. Datele sensibile apar doar dacă HR le-a permis." />
       {pending.length ? (
         <Card className="mb-4">
           <CardContent className="pt-6 text-sm">
@@ -28,7 +28,7 @@ export default async function TeamAlertsPage() {
           </CardContent>
         </Card>
       ) : null}
-      <AlertList alerts={alerts} empty="Nicio alertă pentru echipa dvs." />
+      <AlertList alerts={alerts} empty="Nicio alertă pentru dvs. sau echipa dvs." />
     </>
   );
 }

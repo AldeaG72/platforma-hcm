@@ -105,6 +105,13 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - Date fictive noi: „Instruire SSM periodică 2026” (16 confirmări; Ioana Neagu și Cosmin Barbu nu au confirmat), „Regulament intern” cu versiunea 2 publicată recent (o parte au confirmat doar versiunea 1), un act adițional programat pentru Ioana Neagu.
 - Teste: 323 teste unitare/integrare (noi: alerte, rapoarte, panou, export complet, documente de luat la cunoștință; izolare între firme pentru fiecare) + 55 teste în browser (6 noi pentru etapa 7: angajatul citește documentul SSM — butonul se activează după toate paginile și 30 s, HR vede confirmarea și alertele, managerul doar alertele echipei, raport Excel trecut în jurnal, personalizarea panoului și exportul unui element, exportul complet ZIP, acces interzis pentru angajat). Toate trec.
 
+
+### 2026-12-08 — Ajustări după etapa 7 (cerute de product owner)
+- **Pragurile alertelor setabile de HR:** Setări firmă → Alerte; pentru fiecare tip: cu câte zile înainte apare și când devine urgentă, pornit/oprit; se aplică imediat la HR, manageri și în panou; modificarea se trece în jurnal.
+- **Managerul vede doar ce e legat de el și de subordonații lui** (direcți și indirecți): alertele proprii (marcate „(dvs.)”, cu legătură spre contul propriu) și ale echipei, după regulile din Vizibilitate manageri.
+- **Costul pe departament / centru de cost:** cost de bază (salarii de bază) și cost real (din statele aprobate), două bare pe fiecare rând, tabel și Excel cu ambele coloane, notă cu lunile folosite.
+- Termenul de ștergere a datelor rămâne de discutat separat.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -159,12 +166,13 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 | Documente de luat la cunoștință: țintire pe departamente (niciunul bifat = toți angajații activi); timpul minim 30 s se măsoară pe server din semnale la 5 s (max. 15 s socotite per semnal); maximum 80 de pagini | **De confirmat.** |
 | Un document retras își păstrează confirmările; la o versiune nouă confirmările vechi rămân în istoric, dar angajatul trebuie să confirme din nou | **De confirmat.** |
 | Alertele se calculează din date la fiecare afișare; nu se „închid” manual — dispar când datele sunt corectate | **De confirmat** dacă HR vrea să poată amâna/ascunde o alertă. |
-| Alertele managerului: doar echipa și doar probe, contracte care se termină, documente cu termen (fără titlu) și confirmări lipsă | Minimizarea datelor (GDPR). **De confirmat.** |
+| Pragurile alertelor se setează de HR pe fiecare firmă (Setări → Alerte): cu câte zile înainte apare fiecare alertă și când devine urgentă, plus pornit/oprit pe tip; implicit 60/30 acte, 45/15 probă și contracte, 30/7 acte adiționale, copia semnată urgentă după 14 zile | Cerut de product owner (2026-12-08). Valorile implicite **de confirmat**. |
+| Alertele managerului: doar despre el (toate alertele lui, cu legătură spre contul propriu) și despre subordonații lui direcți și indirecți; despre echipă vede probe, contracte care se termină, documente cu termen (fără titlu), acte adiționale (fără sumă), confirmări lipsă, solduri CO; actele de identitate și originalele CM doar dacă HR le-a permis în Vizibilitate manageri; salariile doar cu permisiune | Cerut de product owner (2026-12-08). Minimizarea datelor (GDPR). |
 | Rapoarte: „activ la o dată” = contract început și fără încetare la acea dată (data încetării = prima zi fără contract); rata fluctuației = ieșiri / media efectivului de la începutul și sfârșitul perioadei | **De confirmat.** |
 | Raportul de concedii arată zile; valoarea provizionului în bani se calculează din statele aprobate (nu din platformă) | Conform SPEC §6.17. |
-| Panou: costul pe departament / centru de cost din salariul de bază din profil (nu din statele aprobate); pentru „luna aceasta” graficele în timp arată ultimele 6 luni | **De confirmat.** |
+| Panou: costul pe departament / centru de cost arătat în două feluri: **cost de bază** = suma salariilor de bază din profil (lunar) și **cost real** = costul total angajator (inclusiv CAM) din statele aprobate ale perioadei, media lunară, grupat după departamentul / centrul de cost actual al contractului; pentru „luna aceasta” costul real vine din ultimul stat aprobat; graficele în timp arată ultimele 6 luni | Cerut de product owner (2026-12-08). Gruparea după structura actuală **de confirmat**. |
 | Panoul implicit al platformei (pentru firmele care nu și-au setat unul): 11 elemente | **De confirmat** lista. |
-| Exportul complet se face de HR, în memorie (potrivit pentru firme mici și medii); dezactivarea contului și ștergerea datelor după termen rămân la administratorul platformei | **De confirmat** termenul de ștergere. |
+| Exportul complet se face de HR, în memorie (potrivit pentru firme mici și medii); dezactivarea contului și ștergerea datelor rămân la administratorul platformei | Termenul de ștergere se discută separat, ulterior (product owner, 2026-12-08). |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -178,6 +186,7 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - Etapa 5: `work_schedule.weekdays/cycle/cycle_start`, `timesheet` (luna, deschis/validat), `timesheet_day` (valori calculate + introduse + plan individual), `timesheet_correction` (istoricul modificărilor, cu motiv după validare), `variable_type`, `monthly_variable_line`. RLS + trigger de firmă (`drizzle/0009_timesheet.sql`, `0010_timesheet_rls.sql`).
 - Etapa 6: `payroll_provider`, `payroll_provider_user`, `payroll_provider_client`, `payroll_month` (stadiul lunii), `payroll_message`, `bonus_decision_record`, `payroll_statement` (versiuni + diferențe), `payroll_statement_line`, `payroll_file` (fluturași / documente, nepublicat / publicat), `document_request_type`, `document_request`, `document_request_event`. RLS (inclusiv acces furnizor doar la clienții lui) + trigger de firmă (`drizzle/0011_payroll.sql`, `0012_payroll_rls.sql`, `0013_payroll_trigger_fix.sql`).
 - Etapa 7: `ack_document` (titlu, tip, departamente vizate, versiunea curentă, activ), `ack_document_version` (PDF + imaginile paginilor, notă), `ack_reading` (pagini văzute, timp măsurat pe server), `acknowledgement` (versiune, timp, nr. pagini, IP, browser, data), `dashboard_layout` (pe utilizator, `*` = implicit firmă: elemente, tip grafic, perioadă). RLS + trigger de firmă (`drizzle/0014_analytics.sql`, `0015_analytics_rls.sql`).
+- Ajustări etapa 7: `alert_setting` (pragurile alertelor pe firmă, JSON validat la citire) + RLS (`drizzle/0016_alert_settings.sql`, `0017_alert_settings_rls.sql`).
 - Amânate: importul din Excel al programului individual (etapa 5); sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
@@ -191,7 +200,8 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
-- **Etapa 7:** pragurile alertelor (60/30 de zile; 45 pentru probă și contracte), ce vede managerul, elementele panoului implicit, termenul de ștergere după export.
+- **Etapa 7:** valorile implicite ale pragurilor de alertă (HR le poate schimba), elementele panoului implicit, gruparea costului real după structura actuală.
+- **Termenul de ștergere a datelor** după încetarea contractului cu firma: se discută separat, ulterior.
 - **Etapa 6:** formulele de verificare a statului, convenția de denumire a fluturașilor cu furnizorul, formatele băncilor folosite, lista documentelor care se pot cere și traseul fiecăruia.
 - **Etapa 5:** regulile marcate „De confirmat” pentru pontaj (precedența codurilor, codurile de suspendare, tichetele, part-time pe ture, ce poate introduce managerul); ciclul real al turelor de la depozit.
 - **Etapa 4:** lista rudelor pentru deces gr. 1 / gr. 2 și pentru căsătoria copilului; regulile marcate „De confirmat” în „Decizii luate” (acumulare, report, CO peste an, zile lucrătoare la ture, termenul originalului CM).

@@ -54,9 +54,34 @@ test("HR sees who confirmed, the alerts and the manager sees only the team's ale
   await expect(manager).toHaveURL(/\/app/);
   await manager.goto("/app/team/alerts");
   await expect(manager.getByRole("heading", { name: "Alerte" })).toBeVisible();
-  await expect(manager.locator("body")).not.toContainText("Actul de identitate");
-  await expect(manager.locator("body")).not.toContainText("salariu");
+  // her own alerts are marked; about the team: no identity documents, no salary details
+  await expect(manager.getByText("Dobre Alina (dvs.)").first()).toBeVisible();
+  const teamRows = manager.getByRole("row").filter({ hasNotText: "(dvs.)" });
+  await expect(teamRows.filter({ hasText: "Actul de identitate" })).toHaveCount(0);
+  await expect(teamRows.filter({ hasText: "salariu" })).toHaveCount(0);
   await ctx.close();
+});
+
+test("HR sets the alert thresholds; invalid values are refused and the change is logged", async ({ page }) => {
+  await hrAlfa(page);
+  await page.goto("/app/settings/alerts");
+  await page.getByLabel("Apare cu câte zile înainte").nth(2).fill("20");
+  await page.getByLabel("Devine urgentă cu câte zile înainte").nth(2).fill("25");
+  await page.getByRole("button", { name: "Salvează pragurile" }).click();
+  await expect(page.getByText("Pragul de urgență nu poate fi mai mare decât cel de apariție.")).toBeVisible();
+  await page.getByLabel("Devine urgentă cu câte zile înainte").nth(2).fill("10");
+  await page.getByRole("button", { name: "Salvează pragurile" }).click();
+  await expect(page.getByText("Pragurile alertelor au fost salvate.")).toBeVisible();
+  await page.goto("/app/alerts");
+  await expect(page.getByText(/apar cu 20 de zile înainte de expirare și devin urgente cu 10 zile înainte/)).toBeVisible();
+  // back to the defaults for the other tests
+  await page.goto("/app/settings/alerts");
+  await page.getByLabel("Apare cu câte zile înainte").nth(2).fill("60");
+  await page.getByLabel("Devine urgentă cu câte zile înainte").nth(2).fill("30");
+  await page.getByRole("button", { name: "Salvează pragurile" }).click();
+  await expect(page.getByText("Pragurile alertelor au fost salvate.")).toBeVisible();
+  await page.goto("/app/audit");
+  await expect(page.getByText("Pragurile alertelor modificate").first()).toBeVisible();
 });
 
 test("HR downloads an Excel report and the export is in the audit log", async ({ page }) => {
@@ -129,7 +154,7 @@ test("the employee cannot open reports, alerts, the dashboard export or the comp
     const res = await page.request.get(url);
     expect(res.status(), url).toBe(403);
   }
-  for (const url of ["/app/reports", "/app/alerts", "/app/dashboard/customize"]) {
+  for (const url of ["/app/reports", "/app/alerts", "/app/dashboard/customize", "/app/settings/alerts"]) {
     await page.goto(url);
     await expect(page.getByText("Acces interzis")).toBeVisible();
   }
