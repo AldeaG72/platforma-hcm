@@ -60,10 +60,10 @@ describe("navigationFor", () => {
   });
   it("stage 7 adds reports, alerts and acknowledgements; stage 6 added the payroll month and requests for HR, document requests for employees, the provider and admin menus", () => {
     const hr = navigationFor(new Set(["hr"]))[0];
-    expect(hr.items.filter(isAvailable).map((i) => i.label)).toEqual(["Panou", "Alerte", "Angajați", "Organigramă", "Concedii", "Pontaj", "Variabilele lunii", "Luna de salarizare", "Solicitări", "Documente", "Registre", "Documente de luat la cunoștință", "Rapoarte", "Jurnal", "Setări firmă"]);
+    expect(hr.items.filter(isAvailable).map((i) => i.label)).toEqual(["Panou", "Alerte", "Angajați", "Organigramă", "Concedii", "Evaluări", "Pontaj", "Variabilele lunii", "Luna de salarizare", "Solicitări", "Documente", "Registre", "Documente de luat la cunoștință", "Rapoarte", "Jurnal", "Setări firmă"]);
     expect(navigationFor(new Set(["payroll_provider"])).map((s) => s.key)).toEqual(["provider"]);
     expect(navigationFor(new Set(["platform_admin"]))[0].items.filter(isAvailable).map((i) => i.href)).toContain("/admin/providers");
-    expect(navigationFor(new Set(["manager"]))[0].items.filter(isAvailable).map((i) => i.href)).toEqual(["/app/team/approvals", "/app/team/calendar", "/app/team/alerts", "/app/team", "/app/team/hours"]);
-    expect(navigationFor(new Set(["employee"]))[0].items.filter(isAvailable).map((i) => i.label)).toEqual(["Acasă", "Cereri", "Solicitări", "Documente", "Profil", "Colegi"]);
+    expect(navigationFor(new Set(["manager"]))[0].items.filter(isAvailable).map((i) => i.href)).toEqual(["/app/team/approvals", "/app/team/calendar", "/app/team/alerts", "/app/team", "/app/team/hours", "/app/team/evaluations"]);
+    expect(navigationFor(new Set(["employee"]))[0].items.filter(isAvailable).map((i) => i.label)).toEqual(["Acasă", "Cereri", "Solicitări", "Documente", "Evaluări", "Profil", "Colegi"]);
   });
 });

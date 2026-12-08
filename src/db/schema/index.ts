@@ -7,3 +7,4 @@ export * from "./leave";
 export * from "./timesheet";
 export * from "./payroll";
 export * from "./analytics";
+export * from "./performance";
