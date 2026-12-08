@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, CalendarX2, CircleMinus, ClipboardList, Clock, FileSignature, Inbox, Repeat, Users, type LucideIcon,
+  BarChart3, Bell, CalendarX2, CircleMinus, ClipboardList, Clock, FileSignature, Inbox, PartyPopper, Repeat, Users, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { DownloadButton } from "@/components/download-button";
@@ -21,6 +21,7 @@ const ICONS: Partial<Record<WidgetKey, LucideIcon>> = {
   timesheet_status: Clock,
   negative_balances: CircleMinus,
   missing_data: ClipboardList,
+  celebrations: PartyPopper,
 };
 
 function Export({ def, period }: { def: Def; period: DashboardPeriod }) {

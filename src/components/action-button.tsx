@@ -13,7 +13,7 @@ export function ActionButton({
   action: () => Promise<void>;
   children: React.ReactNode;
   confirm?: string;
-  variant?: "outline" | "destructive" | "ghost" | "secondary";
+  variant?: "default" | "outline" | "destructive" | "ghost" | "secondary";
 }) {
   const [pending, start] = useTransition();
   return (

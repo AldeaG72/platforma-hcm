@@ -9,6 +9,9 @@ import { CONTRACT_STATUS_LABELS, DURATION_LABELS, fullName, NORM_LABELS, WORK_MO
 import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { listCorrections } from "@/server/leave";
 import { myProfile } from "@/server/self-service";
+import { myCelebrationsConsent } from "@/server/celebrations";
+import { ActionButton } from "@/components/action-button";
+import { celebrationsConsentAction } from "./actions";
 
 export const metadata = { title: "Profilul meu" };
 
@@ -32,7 +35,7 @@ function Facts({ items }: { items: [string, React.ReactNode][] }) {
 export default async function MyProfilePage() {
   const viewer = await requireCompanyRole(["employee"]);
   const actor = await leaveActorOf(viewer);
-  const [{ person: p, contracts, managers, dependents }, corrections] = await Promise.all([myProfile(actor), listCorrections(actor, { personId: viewer.personId! })]);
+  const [{ person: p, contracts, managers, dependents }, corrections, consent] = await Promise.all([myProfile(actor), listCorrections(actor, { personId: viewer.personId! }), myCelebrationsConsent(actor)]);
   const managerName = (id: string | null) => {
     const m = managers.find((x) => x.id === id);
     return m ? fullName(m) : "—";
@@ -115,6 +118,21 @@ export default async function MyProfilePage() {
             </CardContent>
           </Card>
         ) : null}
+        <Card>
+          <CardHeader>
+            <CardTitle>Zi de naștere și aniversare în firmă</CardTitle>
+            <CardDescription>
+              {consent
+                ? "Colegii văd ziua și luna nașterii (fără an) și câți ani aveți în firmă, cu câteva zile înainte. Puteți retrage acordul oricând."
+                : "Dacă sunteți de acord, colegii vor vedea ziua și luna nașterii (fără an) și câți ani aveți în firmă. Fără acord, nu apar nicăieri."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActionButton action={celebrationsConsentAction.bind(null, !consent)} variant={consent ? "outline" : "default"}>
+              {consent ? "Retrag acordul" : "Sunt de acord"}
+            </ActionButton>
+          </CardContent>
+        </Card>
         <Card>
           <CardHeader>
             <CardTitle>Cer corectarea unor date</CardTitle>

@@ -106,6 +106,8 @@ export const person = pgTable(
     workPhone: text("work_phone"),
     emergencyContactName: text("emergency_contact_name"),
     emergencyContactPhone: text("emergency_contact_phone"),
+    /** The person agreed that colleagues see their birthday (day and month) and work anniversary. */
+    celebrationsConsent: boolean("celebrations_consent").notNull().default(false),
     educationLevel: text("education_level"),
     educationInstitution: text("education_institution"),
     educationSpecialization: text("education_specialization"),

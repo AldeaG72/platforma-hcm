@@ -3,6 +3,8 @@ import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { withContext } from "@/db/context";
 import { contract, costCenter, dashboardLayout, department, leaveRequest, leaveType, payrollMonth, payrollStatement, payrollStatementLine, person, termination, workPoint } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
+import { celebrationText } from "@/lib/celebrations";
+import { companyCelebrations } from "./celebrations";
 import { DEFAULT_LAYOUT, foldOther, PROFILE_GAPS, profileGaps, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
 import { formatRo, type IsoDate } from "@/lib/dates";
 import { fullName, WORK_MODE_LABELS } from "@/lib/personnel-labels";
@@ -316,6 +318,16 @@ async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: Da
         note: list.length > 5 ? `Încă ${list.length - 5} angajați: lista completă în exportul Excel.` : undefined,
         empty: "Toți angajații activi au profilul complet.",
         sheet: listSheet("Date lipsă", list, ["Persoana", "Ce lipsește"]),
+      };
+    }
+    case "celebrations": {
+      const all = await companyCelebrations(actor, today, 30);
+      const list = all.map((c) => ({ primary: c.name, secondary: `${formatRo(c.date).slice(0, 5)} · ${celebrationText(c)}`, href: `/app/employees/${c.personId}` }));
+      return {
+        list: list.slice(0, 6),
+        note: list.length > 6 ? `Încă ${list.length - 6}: lista completă în exportul Excel.` : undefined,
+        empty: "Nicio aniversare în următoarele 30 de zile (sau nimeni nu și-a dat acordul să apară).",
+        sheet: listSheet("Aniversări", list, ["Persoana", "Aniversarea"]),
       };
     }
     case "by_department":

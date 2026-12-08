@@ -148,6 +148,13 @@
       "when": 1796800000200,
       "tag": "0020_timesheet_setting_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796800000300,
+      "tag": "0021_celebrations_consent",
+      "breakpoints": true
     }
   ]
 }

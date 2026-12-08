@@ -9,6 +9,8 @@ import { personBalances, personRequests } from "@/server/leave";
 import { myAckDocuments } from "@/server/acknowledgements";
 import { Alert } from "@/components/ui/alert";
 import { todayIso } from "@/server/personnel";
+import { companyCelebrations } from "@/server/celebrations";
+import { CelebrationsCard } from "@/components/celebrations-card";
 
 export const metadata = { title: "Acasă" };
 
@@ -17,7 +19,7 @@ export default async function MeHome() {
   const actor = await leaveActorOf(viewer);
   const today = todayIso();
   const year = Number(today.slice(0, 4));
-  const [balances, requests, acks] = await Promise.all([personBalances(viewer.companyId, viewer.personId!, year, today), personRequests(actor, viewer.personId!), myAckDocuments(actor)]);
+  const [balances, requests, acks, celebrations] = await Promise.all([personBalances(viewer.companyId, viewer.personId!, year, today), personRequests(actor, viewer.personId!), myAckDocuments(actor), companyCelebrations(actor, today, 14)]);
   const toRead = acks.filter((a) => a.status !== "confirmed");
   const waiting = requests.filter((r) => r.status === "pending_manager" || r.status === "pending_hr" || r.cancelStatus);
   const upcoming = requests.filter((r) => r.status === "approved" && r.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -63,6 +65,7 @@ export default async function MeHome() {
           </CardContent>
         </Card>
       </div>
+      {celebrations.length ? <CelebrationsCard items={celebrations} today={today} className="mt-4" /> : null}
       <section className="mt-6 grid gap-2">
         <h2 className="font-medium">Cereri în așteptare</h2>
         <RequestsTable rows={waiting} showPerson={false} empty="Nu aveți cereri în așteptare." />
