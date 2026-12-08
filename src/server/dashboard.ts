@@ -1,0 +1,264 @@
+import "server-only";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { withContext } from "@/db/context";
+import { contract, costCenter, dashboardLayout, department, leaveRequest, leaveType, person, termination, workPoint } from "@/db/schema";
+import { recordAudit } from "@/lib/audit";
+import { DEFAULT_LAYOUT, foldOther, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
+import { formatRo, type IsoDate } from "@/lib/dates";
+import { fullName, WORK_MODE_LABELS } from "@/lib/personnel-labels";
+import { activeOn, AGE_GROUPS, ageGroup, SENIORITY_BANDS, seniorityBand, turnoverRate } from "@/lib/reports";
+import { monthNameRo, shiftMonthKey } from "@/lib/timesheet";
+import { companyAlerts } from "./alerts";
+import { requestCounts } from "./document-requests";
+import { listGenerated } from "./hr-documents";
+import { AccessError, leaveCounts, type LeaveActor } from "./leave";
+import { todayIso } from "./personnel";
+import type { ReportSheet } from "./reports";
+import { timesheetStatus } from "./timesheet";
+
+// ---------------------------------------------------------------- layout
+
+const COMPANY_DEFAULT = "*";
+
+/** The user's layout, else the company default, else the platform default. */
+export async function getLayout(actor: LeaveActor): Promise<DashboardLayout & { source: "user" | "company" | "platform" }> {
+  if (!actor.isHr) throw new AccessError();
+  return withContext({ companyId: actor.companyId }, async (tx) => {
+    const rows = await tx.select().from(dashboardLayout);
+    const mine = rows.find((r) => r.userId === actor.audit.userId);
+    if (mine) return { ...normalizeLayout(mine), source: "user" as const };
+    const def = rows.find((r) => r.userId === COMPANY_DEFAULT);
+    if (def) return { ...normalizeLayout(def), source: "company" as const };
+    return { ...DEFAULT_LAYOUT, source: "platform" as const };
+  });
+}
+
+/** The company default only, for the customize screen. */
+export async function getCompanyDefault(actor: LeaveActor): Promise<DashboardLayout | null> {
+  if (!actor.isHr) throw new AccessError();
+  return withContext({ companyId: actor.companyId }, async (tx) => {
+    const [row] = await tx.select().from(dashboardLayout).where(eq(dashboardLayout.userId, COMPANY_DEFAULT));
+    return row ? normalizeLayout(row) : null;
+  });
+}
+
+/** Saves the user's own layout, or (asDefault) the company default for users who have none. */
+export async function saveLayout(actor: LeaveActor, raw: unknown, asDefault = false) {
+  if (!actor.isHr || !actor.audit.userId) throw new AccessError();
+  const layout = normalizeLayout(raw);
+  const userId = asDefault ? COMPANY_DEFAULT : actor.audit.userId;
+  await withContext({ companyId: actor.companyId }, async (tx) => {
+    await tx
+      .insert(dashboardLayout)
+      .values({ companyId: actor.companyId, userId, widgets: layout.widgets, period: layout.period })
+      .onConflictDoUpdate({ target: [dashboardLayout.companyId, dashboardLayout.userId], set: { widgets: layout.widgets, period: layout.period, updatedAt: new Date() } });
+    await recordAudit(tx, actor.audit, { companyId: actor.companyId, action: asDefault ? "dashboard.default_saved" : "dashboard.saved", entityType: "dashboard_layout", summary: `${layout.widgets.length} elemente, ${PERIOD_LABELS[layout.period]}` });
+  });
+  return layout;
+}
+
+/** Back to the company default (or the platform default). */
+export async function resetLayout(actor: LeaveActor) {
+  if (!actor.isHr || !actor.audit.userId) throw new AccessError();
+  await withContext({ companyId: actor.companyId }, (tx) => tx.delete(dashboardLayout).where(eq(dashboardLayout.userId, actor.audit.userId!)));
+}
+
+// ---------------------------------------------------------------- widget data
+
+export type WidgetData = {
+  kpi?: { value: string; hint?: string; href?: string };
+  series?: SeriesPoint[];
+  seriesNames?: [string, string?];
+  list?: { primary: string; secondary?: string; href?: string; tone?: "danger" | "warning" }[];
+  more?: { text: string; href: string };
+  empty?: string;
+  /** The data behind the element, for the Excel export. */
+  sheet: ReportSheet;
+};
+
+const seriesSheet = (name: string, header: string, s: SeriesPoint[], names: [string, string?] = ["Valoare"]): ReportSheet => ({
+  name,
+  columns: [{ key: "label", header, width: 24 }, { key: "value", header: names[0], width: 14, kind: "number" }, ...(names[1] ? [{ key: "value2", header: names[1], width: 14, kind: "number" as const }] : [])],
+  rows: s.map((p) => ({ label: p.label, value: p.value, value2: p.value2 ?? null })),
+});
+
+const listSheet = (name: string, rows: { primary: string; secondary?: string }[], h: [string, string] = ["Persoana", "Detalii"]): ReportSheet => ({
+  name,
+  columns: [{ key: "primary", header: h[0], width: 28 }, { key: "secondary", header: h[1], width: 50 }],
+  rows: rows.map((r) => ({ primary: r.primary, secondary: r.secondary ?? null })),
+});
+
+/**
+ * One loader per dashboard render: each source is read once even when several
+ * elements use it.
+ */
+function loaders(actor: LeaveActor, today: IsoDate) {
+  const memo = new Map<string, Promise<unknown>>();
+  const once = <T>(key: string, f: () => Promise<T>) => {
+    if (!memo.has(key)) memo.set(key, f());
+    return memo.get(key) as Promise<T>;
+  };
+  return {
+    contracts: () =>
+      once("contracts", () =>
+        withContext({ companyId: actor.companyId }, async (tx) => {
+          const rows = await tx.select({ c: contract, p: person }).from(contract).innerJoin(person, eq(person.id, contract.personId));
+          const ends = await tx.select({ contractId: termination.contractId, date: termination.terminationDate }).from(termination);
+          const endOf = new Map(ends.map((e) => [e.contractId, e.date]));
+          const [depts, points, centers] = await Promise.all([tx.select().from(department), tx.select().from(workPoint), tx.select().from(costCenter)]);
+          return {
+            rows: rows.map((r) => ({ ...r, end: endOf.get(r.c.id) ?? null })),
+            dept: new Map(depts.map((d) => [d.id, d.name])),
+            point: new Map(points.map((d) => [d.id, d.name])),
+            center: new Map(centers.map((d) => [d.id, d.name])),
+          };
+        }),
+      ),
+    alerts: () => once("alerts", () => companyAlerts(actor.companyId, today)),
+    leaveRows: (from: IsoDate, to: IsoDate) =>
+      once(`leave:${from}:${to}`, () =>
+        withContext({ companyId: actor.companyId }, (tx) =>
+          tx
+            .select({ start: leaveRequest.startDate, end: leaveRequest.endDate, days: leaveRequest.days, code: leaveType.code, kind: leaveType.kind, typeName: leaveType.name, lastName: person.lastName, firstName: person.firstName, personId: person.id })
+            .from(leaveRequest)
+            .innerJoin(leaveType, eq(leaveType.id, leaveRequest.leaveTypeId))
+            .innerJoin(contract, eq(contract.id, leaveRequest.contractId))
+            .innerJoin(person, eq(person.id, contract.personId))
+            .where(and(eq(leaveRequest.status, "approved"), lte(leaveRequest.startDate, to), gte(leaveRequest.endDate, from))),
+        ),
+      ),
+  };
+}
+
+type Loaders = ReturnType<typeof loaders>;
+
+async function distribution(L: Loaders, today: IsoDate, name: string, header: string, labelOf: (r: Awaited<ReturnType<Loaders["contracts"]>>["rows"][number], k: Awaited<ReturnType<Loaders["contracts"]>>) => string, order?: readonly string[], weight?: (r: Awaited<ReturnType<Loaders["contracts"]>>["rows"][number]) => number): Promise<WidgetData> {
+  const k = await L.contracts();
+  const active = k.rows.filter((r) => activeOn(r.c, r.end, today));
+  const counts = new Map<string, number>();
+  for (const r of active) counts.set(labelOf(r, k), (counts.get(labelOf(r, k)) ?? 0) + (weight ? weight(r) : 1));
+  const raw = order ? [...order.map((label) => ({ label, value: counts.get(label) ?? 0 }))] : [...counts].map(([label, value]) => ({ label, value }));
+  const series = order ? raw : foldOther(raw, 8);
+  return { series, seriesNames: [weight ? "Lei / lună" : "Angajați"], empty: active.length ? undefined : "Nu există angajați activi.", sheet: seriesSheet(name, header, order ? raw : [...raw].sort((a, b) => b.value - a.value), [weight ? "Lei / lună" : "Angajați"]) };
+}
+
+async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: DashboardPeriod, today: IsoDate): Promise<WidgetData> {
+  const range = periodRange(period, today);
+  const deptOf = (r: { c: { departmentId: string | null } }, k: { dept: Map<string, string> }) => (r.c.departmentId ? (k.dept.get(r.c.departmentId) ?? "—") : "Fără departament");
+  switch (key) {
+    case "headcount": {
+      const k = await L.contracts();
+      const active = k.rows.filter((r) => activeOn(r.c, r.end, today));
+      const people = new Set(active.map((r) => r.p.id)).size;
+      const suspended = active.filter((r) => r.c.status === "suspended").length;
+      return {
+        kpi: { value: String(active.length), hint: `${people} ${people === 1 ? "persoană" : "persoane"}${suspended ? ` · ${suspended} suspendate` : ""}`, href: "/app/employees" },
+        sheet: { name: "Angajați activi", columns: [{ key: "label", header: "Indicator", width: 30 }, { key: "value", header: "Valoare", width: 12, kind: "number" }], rows: [{ label: "Contracte active", value: active.length }, { label: "Persoane", value: people }, { label: "Contracte suspendate", value: suspended }] },
+      };
+    }
+    case "turnover": {
+      const k = await L.contracts();
+      const start = k.rows.filter((r) => activeOn(r.c, r.end, range.from)).length;
+      const end = k.rows.filter((r) => activeOn(r.c, r.end, range.to)).length;
+      const exits = k.rows.filter((r) => r.end && r.end >= range.from && r.end <= range.to).length;
+      const hires = k.rows.filter((r) => r.c.startDate >= range.from && r.c.startDate <= range.to).length;
+      const rate = turnoverRate(exits, start, end);
+      return {
+        kpi: { value: `${rate.toLocaleString("ro-RO")}%`, hint: `${hires} intrări · ${exits} ieșiri · ${formatRo(range.from)} – ${formatRo(range.to)}`, href: "/app/reports" },
+        sheet: { name: "Fluctuație", columns: [{ key: "label", header: "Indicator", width: 36 }, { key: "value", header: "Valoare", width: 12, kind: "number" }], rows: [{ label: `Activi la ${formatRo(range.from)}`, value: start }, { label: `Activi la ${formatRo(range.to)}`, value: end }, { label: "Intrări", value: hires }, { label: "Ieșiri", value: exits }, { label: "Rata fluctuației (%)", value: rate }] },
+      };
+    }
+    case "hires_exits": {
+      const k = await L.contracts();
+      const series = range.months.map((m) => ({ label: shortMonth(m), value: k.rows.filter((r) => r.c.startDate.slice(0, 7) === m).length, value2: k.rows.filter((r) => r.end?.slice(0, 7) === m).length }));
+      return { series, seriesNames: ["Angajări", "Plecări"], sheet: seriesSheet("Angajări și plecări", "Luna", range.months.map((m, i) => ({ ...series[i], label: monthNameRo(m) })), ["Angajări", "Plecări"]) };
+    }
+    case "headcount_trend": {
+      const k = await L.contracts();
+      const series = range.months.map((m) => {
+        const at = monthEnd(m) < today ? monthEnd(m) : today;
+        return { label: shortMonth(m), value: k.rows.filter((r) => activeOn(r.c, r.end, at)).length };
+      });
+      return { series, seriesNames: ["Contracte active"], sheet: seriesSheet("Efectiv în timp", "Luna", range.months.map((m, i) => ({ ...series[i], label: monthNameRo(m) })), ["Contracte active"]) };
+    }
+    case "leave_by_month": {
+      const rows = await L.leaveRows(`${range.months[0]}-01`, today > range.to ? today : monthEnd(range.months[range.months.length - 1]));
+      const series = range.months.map((m) => ({
+        label: shortMonth(m),
+        value: rows.filter((r) => r.kind === "annual" && r.start.slice(0, 7) === m).reduce((s, r) => s + r.days, 0),
+        value2: rows.filter((r) => r.code === "CM" && r.start.slice(0, 7) === m).reduce((s, r) => s + r.days, 0),
+      }));
+      return { series, seriesNames: ["Zile CO", "Zile CM"], sheet: seriesSheet("Concedii pe lună", "Luna", range.months.map((m, i) => ({ ...series[i], label: monthNameRo(m) })), ["Zile CO", "Zile CM"]) };
+    }
+    case "absent_today": {
+      const rows = (await L.leaveRows(today, today)).filter((r) => r.start <= today && r.end >= today);
+      const list = rows.map((r) => ({ primary: fullName(r), secondary: `${r.typeName} · până la ${formatRo(r.end)}`, href: `/app/employees/${r.personId}?tab=leave` }));
+      return { kpi: { value: String(list.length), hint: list.length === 1 ? "persoană absentă azi" : "persoane absente azi", href: "/app/leave?view=calendar" }, list, empty: "Toată lumea este prezentă azi.", sheet: listSheet("Absenți azi", list, ["Persoana", "Motivul"]) };
+    }
+    case "pending": {
+      const [leave, reqs] = await Promise.all([leaveCounts(actor, today), requestCounts(actor.companyId)]);
+      const list = [
+        { primary: "Cereri de concediu de aprobat", secondary: String(leave.pending), href: "/app/leave?view=pending" },
+        { primary: "Solicitări noi de documente", secondary: String(reqs.new), href: "/app/requests" },
+        { primary: "Documente de verificat (furnizor)", secondary: String(reqs.toCheck), href: "/app/requests" },
+        { primary: "Documente de semnat", secondary: String(reqs.toSign), href: "/app/requests" },
+        { primary: "Corectări de date cerute", secondary: String(leave.openCorrections), href: "/app/leave?view=corrections" },
+      ];
+      const total = leave.pending + reqs.new + reqs.toCheck + reqs.toSign + leave.openCorrections;
+      return { kpi: { value: String(total), hint: "de rezolvat" }, list, sheet: listSheet("Cereri în așteptare", list, ["Tip", "Număr"]) };
+    }
+    case "awaiting_signature": {
+      const rows = await listGenerated(actor.companyId, { status: ["awaiting_signature"] });
+      const list = rows.map((g) => ({ primary: fullName(g), secondary: `${g.title} · ${formatRo(g.createdAt.toISOString().slice(0, 10))}`, href: `/app/documents/${g.id}` }));
+      return { kpi: { value: String(list.length), hint: "documente așteaptă copia semnată", href: "/app/documents" }, list: list.slice(0, 5), more: list.length > 5 ? { text: `și încă ${list.length - 5}`, href: "/app/documents" } : undefined, empty: "Toate documentele au copia semnată.", sheet: listSheet("Fără copie semnată", list, ["Persoana", "Document"]) };
+    }
+    case "timesheet_status": {
+      const cur = today.slice(0, 7);
+      const months = [shiftMonthKey(cur, -1), cur];
+      const st = await Promise.all(months.map((m) => timesheetStatus(actor, m)));
+      const list = months.map((m, i) => ({ primary: `Pontaj ${monthNameRo(m)}`, secondary: st[i] === "validated" ? "Validat" : st[i] === "open" ? "Deschis (nevalidat)" : "Neînceput", href: `/app/timesheet?month=${m}`, tone: st[i] === "validated" ? undefined : i === 0 ? ("warning" as const) : undefined }));
+      return { list, sheet: listSheet("Starea pontajului", list, ["Luna", "Stare"]) };
+    }
+    case "alerts": {
+      const all = await L.alerts();
+      const danger = all.filter((a) => a.severity === "danger").length;
+      const warning = all.filter((a) => a.severity === "warning").length;
+      const list = all.map((a) => ({ primary: a.name, secondary: `${a.date ? `${formatRo(a.date)} · ` : ""}${a.text}`, href: a.href, tone: a.severity === "danger" ? ("danger" as const) : a.severity === "warning" ? ("warning" as const) : undefined }));
+      return { kpi: { value: String(all.length), hint: `${danger} depășite · ${warning} urgente`, href: "/app/alerts" }, list: list.slice(0, 5), more: list.length > 5 ? { text: `Toate cele ${list.length} alerte`, href: "/app/alerts" } : undefined, empty: "Nicio alertă.", sheet: listSheet("Alerte", list, ["Persoana", "Alerta"]) };
+    }
+    case "negative_balances": {
+      const all = (await L.alerts()).filter((a) => a.kind === "negative_leave");
+      const list = all.map((a) => ({ primary: a.name, secondary: a.text, href: a.href, tone: "warning" as const }));
+      return { kpi: { value: String(list.length), hint: list.length === 1 ? "angajat cu sold negativ" : "angajați cu sold negativ" }, list: list.slice(0, 5), more: list.length > 5 ? { text: `Toate cele ${list.length}`, href: "/app/alerts?kind=negative_leave" } : undefined, empty: "Niciun sold de CO negativ.", sheet: listSheet("Solduri CO negative", list) };
+    }
+    case "by_department":
+      return distribution(L, today, "Pe departamente", "Departament", deptOf);
+    case "by_work_point":
+      return distribution(L, today, "Pe puncte de lucru", "Punct de lucru", (r, k) => (r.c.workPointId ? (k.point.get(r.c.workPointId) ?? "—") : "Fără punct de lucru"));
+    case "by_work_mode":
+      return distribution(L, today, "Pe mod de lucru", "Mod de lucru", (r) => WORK_MODE_LABELS[r.c.workMode as keyof typeof WORK_MODE_LABELS] ?? r.c.workMode);
+    case "age":
+      return distribution(L, today, "Vârstă", "Grupa de vârstă", (r) => (r.p.birthDate ? ageGroup(r.p.birthDate, today) : "Necunoscută"), AGE_GROUPS);
+    case "seniority":
+      return distribution(L, today, "Vechime", "Vechime", (r) => seniorityBand(r.c.startDate, today), SENIORITY_BANDS);
+    case "cost_by_department":
+      return distribution(L, today, "Cost pe departament", "Departament", deptOf, undefined, (r) => Number(r.c.baseSalary ?? 0));
+    case "cost_by_center":
+      return distribution(L, today, "Cost pe centru de cost", "Centru de cost", (r, k) => (r.c.costCenterId ? (k.center.get(r.c.costCenterId) ?? "—") : "Fără centru de cost"), undefined, (r) => Number(r.c.baseSalary ?? 0));
+  }
+}
+
+/** The data of every element of a layout (HR only). */
+export async function dashboardData(actor: LeaveActor, layout: DashboardLayout, today: IsoDate = todayIso()) {
+  if (!actor.isHr) throw new AccessError();
+  const L = loaders(actor, today);
+  return Promise.all(layout.widgets.map(async (w) => ({ widget: w, def: widgetDef(w.key), data: await compute(w.key, actor, L, layout.period, today) })));
+}
+
+/** One element's data, for its Excel export. */
+export async function widgetData(actor: LeaveActor, key: WidgetKey, period: DashboardPeriod, today: IsoDate = todayIso()) {
+  if (!actor.isHr) throw new AccessError();
+  return compute(key, actor, loaders(actor, today), period, today);
+}
+
+

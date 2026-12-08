@@ -994,20 +994,6 @@ export async function teamMembers(actor: LeaveActor, today = todayIso()) {
   });
 }
 
-/** Alerts for the manager: probation and fixed-term contracts ending soon, requests to decide. */
-export async function teamAlerts(actor: LeaveActor, today = todayIso(), horizonDays = 45) {
-  const { members } = await teamMembers(actor, today);
-  const until = addDays(today, horizonDays);
-  const alerts: { kind: "probation" | "contract_end"; date: string; name: string; personId: string; text: string }[] = [];
-  for (const m of members) {
-    if (m.probationEndDate && m.probationEndDate >= today && m.probationEndDate <= until)
-      alerts.push({ kind: "probation", date: m.probationEndDate, name: m.name, personId: m.personId, text: "Se încheie perioada de probă" });
-    if (m.endDate && m.endDate >= today && m.endDate <= until)
-      alerts.push({ kind: "contract_end", date: m.endDate, name: m.name, personId: m.personId, text: "Expiră contractul pe durată determinată" });
-  }
-  return alerts.sort((a, b) => a.date.localeCompare(b.date));
-}
-
 // ---------------------------------------------------------------- colleagues
 
 /** Company directory for employees: work contact data only, and who is away today. */

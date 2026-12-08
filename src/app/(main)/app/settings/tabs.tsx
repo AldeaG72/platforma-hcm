@@ -15,6 +15,7 @@ const TABS = [
   { href: "/app/settings/documents", label: "Documente" },
   { href: "/app/settings/templates", label: "Modele" },
   { href: "/app/settings/requests", label: "Solicitări" },
+  { href: "/app/settings/export", label: "Export complet" },
 ];
 
 export function SettingsTabs() {

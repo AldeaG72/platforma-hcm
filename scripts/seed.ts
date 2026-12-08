@@ -14,6 +14,7 @@ import { Pool } from "pg";
 import * as s from "../src/db/schema";
 import { withCuiControlDigit } from "../src/lib/validation/cui";
 import { LEAVE_ACCOUNTS, seedLeave } from "./seed-leave";
+import { seedAnalytics } from "./seed-analytics";
 import { PROVIDER_ACCOUNT, seedPayroll } from "./seed-payroll";
 import { seedPersonnel } from "./seed-personnel";
 import { seedTimesheet } from "./seed-timesheet";
@@ -124,6 +125,8 @@ async function main() {
       console.log(`  ${company.name}: ${leave.requests} cereri de concediu (${leave.pending} la manager)`);
       const ts = await seedTimesheet(db, company.id, { actorName: c.hr[0][0], today: new Date().toISOString().slice(0, 10) });
       console.log(`  ${company.name}: ${ts.variables} variabile lunare`);
+      const an = await seedAnalytics(db, company.id, { actorName: c.hr[0][0], storageDir: path.resolve(process.env.STORAGE_DIR || "./storage"), today: new Date().toISOString().slice(0, 10) });
+      console.log(`  ${company.name}: ${an.documents} documente de luat la cunoștință (${an.confirmed} confirmări SSM)`);
     }
     await db.insert(s.auditLog).values({
       companyId: company.id,

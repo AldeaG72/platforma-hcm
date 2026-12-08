@@ -10,7 +10,8 @@
 **Etapa 4 — Concedii și contul de angajat: FINALIZATĂ.**
 **Etapa 5 — Pontaj și variabile: FINALIZATĂ.**
 **Etapa 6 — Payroll și solicitări: FINALIZATĂ.**
-Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
+**Etapa 7 — Analiză (panou HR, rapoarte, alerte, documente de luat la cunoștință, export complet): FINALIZATĂ.**
+Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut înainte de date reale” și răspunsurile la întrebările deschise.
 
 ## Sesiuni
 
@@ -95,6 +96,15 @@ Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 - Date fictive noi: furnizorul „Gamma Payroll SRL” (contabil@gamma.test) pentru Alfa și Beta, trei solicitări în stadii diferite.
 - Teste: 267 teste unitare/integrare (15 pentru logica payroll, 13 pentru servicii: furnizorul vede doar clienții, pachet, stat cu erori/diferențe, returnare și aprobare, fișier bancă, fluturași, ambele trasee de solicitare, izolare inclusiv în baza de date) + 49 teste în browser (8 noi pentru etapa 6: furnizorul descarcă pachetul și încarcă statul, HR îl returnează și apoi îl aprobă, fișierul bancă, fluturașii potriviți după marcă și văzuți de angajat, ambele trasee de solicitare, acces interzis pentru angajat și pentru o firmă care nu mai e client, izolare Alfa/Beta). Toate trec.
 
+### 2026-12-08 — Sesiunea 7 (etapa 7)
+- **Documente de luat la cunoștință** (HR → Documente de luat la cunoștință): HR publică un PDF sau Word (instruire SSM, regulament intern, politică), pentru toată firma sau doar pentru anumite departamente. Paginile se transformă în imagini la încărcare (merge și pe telefon). Angajatul îl găsește în cont (Documente + avertizare pe Acasă); butonul „Am luat la cunoștință” devine activ doar după ce a parcurs **toate paginile** și a stat **minimum 30 de secunde** — timpul se măsoară pe server, nu în browser. Se păstrează data, ora, IP-ul, browserul, timpul petrecut și versiunea. La o **versiune nouă** se cere o nouă confirmare. HR vede cine a confirmat și cine nu (filtru „neconfirmați”), poate retrage sau republica un document.
+- **Alerte** (HR → Alerte): un singur ecran, cu nivel (depășit / urgent / în curând) și filtru pe tip: final de probă, acte de identitate și permise (cu 60 de zile înainte, urgente cu 30), documente cu termen (fișa de aptitudine; o copie nouă o înlocuiește pe cea veche), contracte determinate, acte adiționale programate, documente care așteaptă copia semnată, originale CM lipsă după termen, documente de luat la cunoștință neconfirmate, solduri CO negative, zile reportate care expiră. **Managerul** (Echipa mea → Alerte) vede doar echipa lui și doar probe, contracte care se termină, documente cu termen (fără titlu) și confirmări lipsă — nu acte de identitate, salarii sau date medicale.
+- **Rapoarte Excel** (HR → Rapoarte): registrul angajaților activi la o dată, fluctuația pe perioadă (voluntare / inițiate de angajator / de drept, pe departamente și pe vechime, rata pe efectivul mediu), absenteism și concedii pe an (CO cuvenit / reportat / efectuat / rămas pentru provizion, CM, CFP, nemotivate), pontaj și ore suplimentare pe lună, demografie (vârstă, gen, educație, vechime, departamente), expirări, istoricul modificărilor de contract, lista solicitărilor, confirmările de luat la cunoștință. Fiecare export apare în Jurnal.
+- **Panou HR personalizabil** (Panou → Personalizează panoul): 18 elemente la alegere (bife), ordonate prin tragere cu mouse-ul sau săgeți, tip de grafic (bare / linie / plăcintă unde are sens), perioada (luna aceasta / anul acesta / ultimele 12 luni, schimbabilă și direct pe panou). Fiecare element are export Excel cu datele din spate. „Salvează ca panou implicit al firmei” — îl primesc utilizatorii HR care nu și-au personalizat panoul. Elemente: angajați activi, fluctuație, cereri în așteptare, alerte, cine lipsește azi, documente fără copie semnată, starea pontajului, angajări și plecări, efectiv în timp, concedii pe lună, distribuție pe departamente / puncte de lucru / mod de lucru, vârstă, vechime, solduri CO negative, cost pe departament și pe centru de cost.
+- **Export complet** (Setări firmă → Export complet): arhivă ZIP cu Excelul în structura importului (se poate reimporta), confirmările de luat la cunoștință și toate documentele din dosare, câte un folder pe angajat, pe categorii. Exportul apare în Jurnal.
+- Date fictive noi: „Instruire SSM periodică 2026” (16 confirmări; Ioana Neagu și Cosmin Barbu nu au confirmat), „Regulament intern” cu versiunea 2 publicată recent (o parte au confirmat doar versiunea 1), un act adițional programat pentru Ioana Neagu.
+- Teste: 323 teste unitare/integrare (noi: alerte, rapoarte, panou, export complet, documente de luat la cunoștință; izolare între firme pentru fiecare) + teste în browser pentru etapa 7 (`tests/e2e/stage7.spec.ts`).
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -146,6 +156,15 @@ Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 | Fișierul bancă: doar formatul generic CSV (nume fără diacritice; IBAN; sumă; detalii) | Băncile reale — decizie deschisă (SPEC §14.4); se adaugă câte un format nou. |
 | Solicitări: angajatul poate anula doar cât e „nouă”; furnizorul vede doar solicitările cu outsourcing, după validarea HR | **De confirmat.** |
 | Tipurile implicite de solicitări: adeverință de salariat (doar HR, din model), de venit, pentru medic, stagiu de cotizare, vechime, extras REGES (cu outsourcing) | **De confirmat.** |
+| Documente de luat la cunoștință: țintire pe departamente (niciunul bifat = toți angajații activi); timpul minim 30 s se măsoară pe server din semnale la 5 s (max. 15 s socotite per semnal); maximum 80 de pagini | **De confirmat.** |
+| Un document retras își păstrează confirmările; la o versiune nouă confirmările vechi rămân în istoric, dar angajatul trebuie să confirme din nou | **De confirmat.** |
+| Alertele se calculează din date la fiecare afișare; nu se „închid” manual — dispar când datele sunt corectate | **De confirmat** dacă HR vrea să poată amâna/ascunde o alertă. |
+| Alertele managerului: doar echipa și doar probe, contracte care se termină, documente cu termen (fără titlu) și confirmări lipsă | Minimizarea datelor (GDPR). **De confirmat.** |
+| Rapoarte: „activ la o dată” = contract început și fără încetare la acea dată (data încetării = prima zi fără contract); rata fluctuației = ieșiri / media efectivului de la începutul și sfârșitul perioadei | **De confirmat.** |
+| Raportul de concedii arată zile; valoarea provizionului în bani se calculează din statele aprobate (nu din platformă) | Conform SPEC §6.17. |
+| Panou: costul pe departament / centru de cost din salariul de bază din profil (nu din statele aprobate); pentru „luna aceasta” graficele în timp arată ultimele 6 luni | **De confirmat.** |
+| Panoul implicit al platformei (pentru firmele care nu și-au setat unul): 11 elemente | **De confirmat** lista. |
+| Exportul complet se face de HR, în memorie (potrivit pentru firme mici și medii); dezactivarea contului și ștergerea datelor după termen rămân la administratorul platformei | **De confirmat** termenul de ștergere. |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -158,11 +177,12 @@ Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 - Etapa 4: `leave_type`, `leave_setting`, `leave_entitlement` (report pe contract și an), `leave_request` (+ certificat medical, eveniment, anulare), `leave_request_event` (istoricul), `correction_request`, `manager_visibility`. RLS + trigger de firmă (`drizzle/0007_leave.sql`, `0008_leave_rls.sql`).
 - Etapa 5: `work_schedule.weekdays/cycle/cycle_start`, `timesheet` (luna, deschis/validat), `timesheet_day` (valori calculate + introduse + plan individual), `timesheet_correction` (istoricul modificărilor, cu motiv după validare), `variable_type`, `monthly_variable_line`. RLS + trigger de firmă (`drizzle/0009_timesheet.sql`, `0010_timesheet_rls.sql`).
 - Etapa 6: `payroll_provider`, `payroll_provider_user`, `payroll_provider_client`, `payroll_month` (stadiul lunii), `payroll_message`, `bonus_decision_record`, `payroll_statement` (versiuni + diferențe), `payroll_statement_line`, `payroll_file` (fluturași / documente, nepublicat / publicat), `document_request_type`, `document_request`, `document_request_event`. RLS (inclusiv acces furnizor doar la clienții lui) + trigger de firmă (`drizzle/0011_payroll.sql`, `0012_payroll_rls.sql`, `0013_payroll_trigger_fix.sql`).
+- Etapa 7: `ack_document` (titlu, tip, departamente vizate, versiunea curentă, activ), `ack_document_version` (PDF + imaginile paginilor, notă), `ack_reading` (pagini văzute, timp măsurat pe server), `acknowledgement` (versiune, timp, nr. pagini, IP, browser, data), `dashboard_layout` (pe utilizator, `*` = implicit firmă: elemente, tip grafic, perioadă). RLS + trigger de firmă (`drizzle/0014_analytics.sql`, `0015_analytics_rls.sql`).
 - Amânate: importul din Excel al programului individual (etapa 5); sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
 1. **Trimitere greșită:** §6.1 pct. 5 trimite la „6.20” pentru exportul complet; corect e §6.21. Am presupus 6.21.
-2. Modelele de contract, act adițional, dispoziție de încetare, notă de lichidare și notificare de probă au fost marcate în etapa 3; cererile de concediu în etapa 4 (maparea în `docs/TEMPLATE_FIELDS.md`, **de confirmat de product owner**). Nu există încă modele pentru CFP și concediu pentru studii; cererea de demisie din contul angajatului și documentele de luat la cunoștință rămân pentru etapa 7.
+2. Modelele de contract, act adițional, dispoziție de încetare, notă de lichidare și notificare de probă au fost marcate în etapa 3; cererile de concediu în etapa 4 (maparea în `docs/TEMPLATE_FIELDS.md`, **de confirmat de product owner**). Nu există încă modele pentru CFP și concediu pentru studii; cererea de demisie din contul angajatului nu a fost încă cerută explicit (de confirmat dacă e necesară).
 3. Decizia de încetare a suspendării exista doar ca PDF; am creat varianta Word după formatul deciziei de suspendare (**de verificat textul**).
 
 ## Întrebări deschise (pentru product owner)
@@ -171,6 +191,7 @@ Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
+- **Etapa 7:** pragurile alertelor (60/30 de zile; 45 pentru probă și contracte), ce vede managerul, elementele panoului implicit, termenul de ștergere după export.
 - **Etapa 6:** formulele de verificare a statului, convenția de denumire a fluturașilor cu furnizorul, formatele băncilor folosite, lista documentelor care se pot cere și traseul fiecăruia.
 - **Etapa 5:** regulile marcate „De confirmat” pentru pontaj (precedența codurilor, codurile de suspendare, tichetele, part-time pe ture, ce poate introduce managerul); ciclul real al turelor de la depozit.
 - **Etapa 4:** lista rudelor pentru deces gr. 1 / gr. 2 și pentru căsătoria copilului; regulile marcate „De confirmat” în „Decizii luate” (acumulare, report, CO peste an, zile lucrătoare la ture, termenul originalului CM).
@@ -192,4 +213,4 @@ Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință (SPEC §15).
+Toate etapele din SPEC §15.1 sunt construite. Înainte de date reale: punctele nebifate din lista de mai sus (găzduire cu criptare și HTTPS, backup, SMTP real, accesul administratorului, revizie de securitate umană) și răspunsurile la întrebările deschise, apoi o versiune de test online pentru product owner.

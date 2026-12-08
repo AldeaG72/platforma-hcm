@@ -9,6 +9,7 @@ Platformă web pentru administrarea personalului, pentru firmele din România. S
 - **Node.js 22** sau mai nou: https://nodejs.org
 - **PostgreSQL 16**: https://www.postgresql.org/download/ (pe Windows/Mac, instalatorul oficial; la instalare rețineți parola utilizatorului `postgres`)
 - **LibreOffice** (opțional, pentru descărcarea documentelor generate ca PDF): https://www.libreoffice.org/download/ . Dacă nu e găsit automat, puneți calea programului `soffice` în `.env.local`, la `SOFFICE_PATH`. Fără LibreOffice, documentele se descarcă în Word și se pot tipări din browser; pontajul și condica se exportă atunci doar în Excel.
+- **Poppler** (`pdftoppm`, necesar pentru documentele de luat la cunoștință: paginile PDF se transformă în imagini la încărcare): pe Windows https://github.com/oschwartz10612/poppler-windows/releases , pe macOS `brew install poppler`, pe Linux `apt install poppler-utils`. Dacă nu e găsit automat, puneți calea programului în `.env.local`, la `PDFTOPPM_PATH`.
 
 ## Pornire locală
 
@@ -54,7 +55,7 @@ Deschideți http://localhost:3000.
 | `hr@alfa.test`, `radu.hr@alfa.test` | HR la Alfa Distribuție SRL |
 | `hr@beta.test` | HR la Beta Servicii IT SRL |
 | `alina.dobre@alfa.test` | Angajat și manager (Echipa mea) la Alfa |
-| `ioana.neagu@alfa.test` | Angajat la Alfa (cereri de concediu în toate stările) |
+| `ioana.neagu@alfa.test` | Angajat la Alfa (cereri de concediu în toate stările; are de citit „Instruire SSM periodică 2026”) |
 | `cosmin.barbu@alfa.test` | Angajat la Alfa, cu sold CO negativ |
 | `contabil@gamma.test` | Furnizor payroll „Gamma Payroll SRL” (clienți: Alfa și Beta); 2FA la prima intrare |
 
