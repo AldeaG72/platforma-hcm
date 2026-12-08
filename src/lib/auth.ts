@@ -12,7 +12,8 @@ import { clearFailedLogins, LOCK_MINUTES, lockedUntil, recordFailedLogin } from 
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 
 export const APP_NAME = "Platforma HCM";
-const baseUrl = () => process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+export const baseUrl = () =>
+  process.env.BETTER_AUTH_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
 
 async function logAuthEvent(action: string, email: string, userId?: string | null, summary?: string) {
   await db.insert(auditLog).values({

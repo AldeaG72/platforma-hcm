@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { account, invitation, user } from "@/db/schema";
-import { APP_NAME } from "./auth";
+import { APP_NAME, baseUrl as appUrl } from "./auth";
 import { actionEmail, sendEmail } from "./email";
 import { checkPassword } from "./password-policy";
 import { hashToken, newToken } from "./tokens";
@@ -36,7 +36,7 @@ export async function sendInvitation(opts: {
       createdBy: opts.invitedBy,
     });
   });
-  const url = `${process.env.BETTER_AUTH_URL ?? "http://localhost:3000"}/invite/${token}`;
+  const url = `${appUrl()}/invite/${token}`;
   const where = opts.companyName ? ` pentru ${opts.companyName}` : "";
   const role = opts.roleLabel ? ` cu rolul „${opts.roleLabel}”` : "";
   const { html, text } = actionEmail({
