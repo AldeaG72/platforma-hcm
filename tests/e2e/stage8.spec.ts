@@ -2,7 +2,13 @@
 // employee self-assesses, manager evaluates, employee confirms), consent for
 // birthdays, the automatic timesheet close setting and the leave calendar filter.
 import { expect, test, type Page } from "@playwright/test";
-import { hrAlfa, signIn } from "./helpers";
+import { hrAlfa, signIn as rawSignIn } from "./helpers";
+
+/** Signs in and waits until the session is there. */
+async function signIn(page: Page, email: string) {
+  await rawSignIn(page, email);
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -10,9 +16,14 @@ const IOANA = "ioana.neagu@alfa.test";
 const ALINA = "alina.dobre@alfa.test";
 
 async function pickAll(page: Page, value: string) {
-  const groups = page.locator("form fieldset");
-  const n = await groups.count();
-  for (let i = 0; i < n; i++) await groups.nth(i).locator("label", { hasText: new RegExp(`^${value}`) }).click();
+  await page.waitForLoadState("networkidle");
+  const radios = page.getByRole("radio", { name: new RegExp(`^${value} –`) });
+  const n = await radios.count();
+  expect(n).toBeGreaterThan(0);
+  for (let i = 0; i < n; i++) {
+    await radios.nth(i).check({ force: true });
+    await expect(radios.nth(i)).toBeChecked();
+  }
 }
 
 test("performance evaluation: HR opens it, Ioana assesses herself, Alina evaluates, Ioana confirms", async ({ browser }) => {
@@ -24,7 +35,7 @@ test("performance evaluation: HR opens it, Ioana assesses herself, Alina evaluat
   await hr.getByRole("button", { name: "Pornește evaluarea" }).click();
   await expect(hr).toHaveURL(/\/app\/evaluations\/[0-9a-f-]{36}$/);
   const cycleUrl = hr.url();
-  await expect(hr.locator("tr", { hasText: "Neagu Ioana" })).toContainText("Dobre Alina");
+  await expect(hr.locator("tr").filter({ has: hr.getByRole("link", { name: "Neagu Ioana", exact: true }) })).toContainText("Dobre Alina");
 
   const empl = await (await browser.newContext()).newPage();
   await signIn(empl, IOANA);
@@ -32,25 +43,25 @@ test("performance evaluation: HR opens it, Ioana assesses herself, Alina evaluat
   await empl.getByRole("link", { name: /Evaluare e2e/ }).click();
   await pickAll(empl, "4");
   await empl.getByRole("button", { name: "Trimite autoevaluarea" }).click();
-  await expect(empl.getByText("Autoevaluarea a fost trimisă.")).toBeVisible();
+  await expect(empl.getByText("La evaluator", { exact: true })).toBeVisible();
   const evalUrl = empl.url();
 
   const mgr = await (await browser.newContext()).newPage();
   await signIn(mgr, ALINA);
   await mgr.goto(evalUrl);
-  await expect(mgr.getByText("Autoevaluarea angajatului")).toBeVisible();
+  await expect(mgr.getByRole("heading", { name: "Autoevaluarea angajatului" })).toBeVisible();
   await pickAll(mgr, "5");
   await mgr.getByLabel("Comentariul evaluatorului").fill("Foarte bine.");
   await mgr.getByRole("button", { name: "Trimite evaluarea" }).click();
-  await expect(mgr.getByText(/Evaluarea a fost trimisă/)).toBeVisible();
+  await expect(mgr.getByText("De luat la cunoștință", { exact: true })).toBeVisible();
 
   await empl.reload();
-  await expect(empl.getByText("Excepțional")).toBeVisible();
+  await expect(empl.getByText("Excepțional", { exact: true })).toBeVisible();
   await empl.getByRole("button", { name: "Am luat la cunoștință" }).click();
-  await expect(empl.getByText(/Ați confirmat/)).toBeVisible();
+  await expect(empl.getByText("Încheiată", { exact: true })).toBeVisible();
 
   await hr.goto(cycleUrl);
-  await expect(hr.locator("tr", { hasText: "Neagu Ioana" })).toContainText("Încheiată");
+  await expect(hr.locator("tr").filter({ has: hr.getByRole("link", { name: "Neagu Ioana", exact: true }) })).toContainText("Încheiată");
 });
 
 test("an employee cannot open someone else's evaluation (404)", async ({ browser }) => {
@@ -58,7 +69,7 @@ test("an employee cannot open someone else's evaluation (404)", async ({ browser
   await hrAlfa(hr);
   await hr.goto("/app/evaluations");
   await hr.getByRole("link", { name: /Evaluare e2e/ }).click();
-  const link = await hr.locator("tr", { hasText: "Barbu Cosmin" }).getByRole("link").getAttribute("href");
+  const link = await hr.getByRole("link", { name: "Barbu Cosmin", exact: true }).getAttribute("href");
   const empl = await (await browser.newContext()).newPage();
   await signIn(empl, IOANA);
   const res = await empl.goto(link!);
