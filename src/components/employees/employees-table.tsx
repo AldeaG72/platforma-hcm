@@ -44,7 +44,7 @@ const EMPTY = "__empty__";
 
 const STATUS: Record<EmployeeRow["status"], { label: string; cls: string }> = {
   active: { label: "Activ", cls: "bg-success/12 text-success" },
-  suspended: { label: "Suspendat", cls: "bg-warning/15 text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]" },
+  suspended: { label: "Suspendat", cls: "bg-warning/15 text-warning-text" },
   terminated: { label: "Încetat", cls: "bg-muted text-muted-foreground" },
   none: { label: "Fără contract", cls: "bg-muted text-muted-foreground" },
 };

@@ -9,7 +9,7 @@ const badgeVariants = cva("inline-flex items-center gap-1 whitespace-nowrap roun
       secondary: "border-transparent bg-secondary text-secondary-foreground",
       outline: "text-foreground",
       success: "border-transparent bg-success/12 text-success",
-      warning: "border-transparent bg-warning/15 text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]",
+      warning: "border-transparent bg-warning/15 text-warning-text",
       destructive: "border-transparent bg-destructive/10 text-destructive",
       info: "border-transparent bg-info/12 text-info",
     },

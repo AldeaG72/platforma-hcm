@@ -35,7 +35,7 @@ export function MonthNav({ month, baseHref, extra = "" }: { month: string; baseH
 }
 
 const codeClass = (code: string) =>
-  code === "SL" ? "text-muted-foreground" : code === "NE" ? "bg-destructive/15 font-semibold text-destructive" : code === "CM" ? "bg-sky-100 text-sky-900" : "bg-primary/10 font-medium text-primary";
+  code === "SL" ? "text-muted-foreground" : code === "NE" ? "bg-destructive/15 font-semibold text-destructive" : code === "CM" ? "bg-info/15 text-info" : "bg-primary/10 font-medium text-primary";
 
 /** Classic grid: one line per contract, the code or the hours of each day, then the totals. */
 export function TimesheetGrid({ rows, days, month, isHoliday, editHref }: { rows: GridRow[]; days: IsoDate[]; month: string; isHoliday: Set<string>; editHref: (contractId: string) => string }) {

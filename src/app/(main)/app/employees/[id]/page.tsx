@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/action-button";
 import { DownloadButton } from "@/components/download-button";
 import { PageHeader } from "@/components/page-header";
 import { Alert } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -131,12 +132,17 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     <div className="max-w-6xl">
       <PageHeader
         title={fullName(p)}
+        leading={<Avatar name={fullName(p)} className="size-14 text-lg" />}
         description={
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="mt-1 flex flex-wrap items-center gap-2">
             {contracts.map((c) => (
-              <Badge key={c.id} variant={c.status === "active" ? "success" : c.status === "suspended" ? "warning" : "secondary"}>
-                Marca {c.employeeNo} · {c.jobTitle} · {CONTRACT_STATUS_LABELS[c.status]}
-              </Badge>
+              <span key={c.id} className="inline-flex items-center gap-2 rounded-md border bg-card px-2 py-0.5 text-xs text-foreground shadow-xs">
+                <span
+                  aria-hidden="true"
+                  className={cn("size-1.5 rounded-full", c.status === "active" ? "bg-success" : c.status === "suspended" ? "bg-warning" : "bg-muted-foreground")}
+                />
+                <span className="text-muted-foreground">Marca {c.employeeNo}</span> {c.jobTitle} · {CONTRACT_STATUS_LABELS[c.status]}
+              </span>
             ))}
           </span>
         }
@@ -370,7 +376,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             {contract.workScheduleId ? (
               <p className="mt-4 text-xs text-muted-foreground">Pontajul și condica se calculează după acest program.</p>
             ) : (
-              <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-text">
                 Contractul nu are program de lucru. Pontajul îl calculează implicit luni–vineri, {contract.hoursPerDay} ore/zi, iar contractul nu se poate genera.
                 Alegeți programul din tabul <Link href={tabHref("contract")} className="underline">Contract</Link> („Modifică contractul”).
               </p>

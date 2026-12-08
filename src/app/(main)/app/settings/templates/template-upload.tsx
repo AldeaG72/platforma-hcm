@@ -23,12 +23,12 @@ export function TemplateUpload({ code }: { code: string }) {
         <SubmitButton pendingText="Se verifică…">Încarcă</SubmitButton>
       </form>
       {state.message ? (
-        <p role="status" className={state.ok ? "mt-2 text-sm text-emerald-700" : "mt-2 text-sm text-destructive"}>
+        <p role="status" className={state.ok ? "mt-2 text-sm text-success" : "mt-2 text-sm text-destructive"}>
           {state.message}
         </p>
       ) : null}
       {state.warnings?.map((w) => (
-        <p key={w} className="mt-1 text-sm text-amber-700">
+        <p key={w} className="mt-1 text-sm text-warning-text">
           {w}
         </p>
       ))}

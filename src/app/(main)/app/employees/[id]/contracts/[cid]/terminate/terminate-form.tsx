@@ -79,7 +79,7 @@ export function TerminateForm({ personId, contractId, today, holidays, contract,
           {basis.legal} · categoria: {TERMINATION_CATEGORY_LABELS[basis.category]}
         </p>
       ) : null}
-      {basis?.probation && probationOver ? <p className="text-sm text-amber-700">Atenție: perioada de probă a acestui contract s-a încheiat.</p> : null}
+      {basis?.probation && probationOver ? <p className="text-sm text-warning-text">Atenție: perioada de probă a acestui contract s-a încheiat.</p> : null}
       {basis?.code === "other" ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <TextareaField name="legalBasis" label="Temeiul legal (textul din decizie)" state={state} required className="sm:col-span-2" />
@@ -160,7 +160,7 @@ export function TerminateForm({ personId, contractId, today, holidays, contract,
             <Label htmlFor="f-leaveToCompensate">Zile CO de compensat</Label>
             <Input id="f-leaveToCompensate" name="leaveToCompensate" type="number" min={0} value={leaveToCompensate} onChange={(e) => setLeaveToCompensate(e.target.value)} />
             {Number(leaveTaken) > Number(leaveDue) ? (
-              <p className="text-xs text-amber-700">Sold negativ: {Number(leaveDue) - Number(leaveTaken)} zile.</p>
+              <p className="text-xs text-warning-text">Sold negativ: {Number(leaveDue) - Number(leaveTaken)} zile.</p>
             ) : null}
           </div>
           <Field name="unpaidLeaveDays" label="Zile concediu fără plată (anul curent)" type="number" min={0} state={state} defaultValue={String(leave.unpaid)} />

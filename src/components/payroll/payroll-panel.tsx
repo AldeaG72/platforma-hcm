@@ -111,7 +111,7 @@ export function PayrollPanel({ view, scope, base, payments, hasProvider = true }
           </CardHeader>
           <CardContent className="grid gap-3">
             {pm.canUpload && packageNotDownloaded ? (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+              <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-xs text-warning-text">
                 Pachetul lunii nu a fost descărcat încă de furnizor. Statul trebuie făcut pe pontajul, variabilele și modificările validate din pachet.
               </p>
             ) : null}
@@ -197,7 +197,7 @@ export function PayrollPanel({ view, scope, base, payments, hasProvider = true }
               </div>
             </details>
             {isHr && pm.canDecide && packageNotDownloaded ? (
-              <Alert className="border-amber-300 bg-amber-50 text-amber-900">
+              <Alert className="border-warning/40 bg-warning/10 text-warning-text">
                 Atenție: furnizorul nu a descărcat pachetul lunii. Verificați că statul a fost calculat pe datele validate înainte de aprobare.
               </Alert>
             ) : null}
