@@ -159,6 +159,15 @@ describe("element data", () => {
     ]);
   });
 
+  it("new indicators: averages and medical absenteeism of this company", async () => {
+    const avg = await widgetData(hr("u1"), "averages", "year", TODAY);
+    expect(avg.kpi?.value).toBe("0,8 ani");
+    expect(avg.kpi?.hint).toBe("Vârsta medie: 34,8 ani");
+    const abs = await widgetData(hr("u1"), "absenteeism", "year", TODAY);
+    expect(abs.kpi?.value).toBe("0%");
+    expect(abs.kpi?.hint).toBe("0 zile CM · 0 persoane");
+  });
+
   it("every element computes, with an export sheet", async () => {
     const all = await dashboardData(hr("u1"), { period: "month", widgets: WIDGETS.map((w) => ({ key: w.key, chart: w.charts[0] })) }, TODAY);
     expect(all).toHaveLength(WIDGETS.length);

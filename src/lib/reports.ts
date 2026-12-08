@@ -96,3 +96,28 @@ export function turnoverRate(exits: number, headcountStart: number, headcountEnd
   const avg = (headcountStart + headcountEnd) / 2;
   return avg > 0 ? Math.round((exits / avg) * 1000) / 10 : 0;
 }
+
+/** Calendar days of [start, end] that fall inside [from, to] (0 when apart). */
+export function overlapDays(start: IsoDate, end: IsoDate, from: IsoDate, to: IsoDate): number {
+  const a = start > from ? start : from;
+  const b = end < to ? end : to;
+  if (a > b) return 0;
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/**
+ * Medical absenteeism: calendar days of approved medical leave in the period over
+ * the calendar days the staff could have worked (headcount × days), in %, one
+ * decimal (de confirmat: today's headcount stands for the period's).
+ */
+export function absenteeismRate(sickDays: number, headcount: number, periodDays: number): number {
+  const base = headcount * periodDays;
+  return base > 0 ? Math.round((sickDays / base) * 1000) / 10 : 0;
+}
+
+/** Average of full years from each date to `on`, one decimal; null without dates. */
+export function averageYears(dates: IsoDate[], on: IsoDate): number | null {
+  if (!dates.length) return null;
+  const days = dates.reduce((n, d) => n + (Date.parse(`${on}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86_400_000, 0);
+  return Math.round((days / dates.length / 365.25) * 10) / 10;
+}

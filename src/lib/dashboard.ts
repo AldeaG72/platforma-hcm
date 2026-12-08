@@ -24,7 +24,10 @@ export type WidgetKey =
   | "cost_by_department"
   | "cost_by_center"
   | "missing_data"
-  | "celebrations";
+  | "celebrations"
+  | "absenteeism"
+  | "averages"
+  | "probation";
 
 export type SeriesPoint = { label: string; value: number; value2?: number };
 export type DashboardWidget = { key: WidgetKey; chart?: ChartType };
@@ -52,6 +55,9 @@ export const WIDGETS: { key: WidgetKey; title: string; description: string; char
   { key: "negative_balances", title: "Solduri CO negative", description: "Angajați care au luat mai mult CO decât li se cuvine în an.", charts: [] },
   { key: "cost_by_department", title: "Cost pe departament", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
   { key: "missing_data", title: "Date lipsă", description: "Angajați activi cu date incomplete în profil: CNP, act de identitate, adresă, IBAN, program, departament, manager, cod COR, contact de urgență.", charts: [] },
+  { key: "absenteeism", title: "Absenteism medical", description: "Zilele de concediu medical aprobate în perioadă, raportate la zilele calendaristice ale efectivului activ.", charts: [] },
+  { key: "averages", title: "Vechime medie", description: "Vechimea medie în firmă și vârsta medie a angajaților activi.", charts: [] },
+  { key: "probation", title: "În perioada de probă", description: "Angajații activi a căror perioadă de probă nu s-a încheiat, cu data de final.", charts: [] },
   { key: "celebrations", title: "Aniversări", description: "Zile de naștere și ani în firmă în următoarele 30 de zile, doar pentru cei care și-au dat acordul.", charts: [] },
   { key: "cost_by_center", title: "Cost pe centru de cost", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
 ];

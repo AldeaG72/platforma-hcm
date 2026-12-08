@@ -8,7 +8,7 @@ import { companyCelebrations } from "./celebrations";
 import { DEFAULT_LAYOUT, foldOther, PROFILE_GAPS, profileGaps, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
 import { formatRo, type IsoDate } from "@/lib/dates";
 import { fullName, WORK_MODE_LABELS } from "@/lib/personnel-labels";
-import { activeOn, AGE_GROUPS, ageGroup, SENIORITY_BANDS, seniorityBand, turnoverRate } from "@/lib/reports";
+import { absenteeismRate, activeOn, AGE_GROUPS, averageYears, overlapDays, ageGroup, SENIORITY_BANDS, seniorityBand, turnoverRate } from "@/lib/reports";
 import { monthNameRo, shiftMonthKey } from "@/lib/timesheet";
 import { companyAlerts } from "./alerts";
 import { requestCounts } from "./document-requests";
@@ -318,6 +318,47 @@ async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: Da
         note: list.length > 5 ? `Încă ${list.length - 5} angajați: lista completă în exportul Excel.` : undefined,
         empty: "Toți angajații activi au profilul complet.",
         sheet: listSheet("Date lipsă", list, ["Persoana", "Ce lipsește"]),
+      };
+    }
+    case "absenteeism": {
+      const k = await L.contracts();
+      const headcount = new Set(k.rows.filter((r) => activeOn(r.c, r.end, today)).map((r) => r.p.id)).size;
+      const sick = (await L.leaveRows(range.from, range.to)).filter((l) => l.code === "CM");
+      const days = sick.reduce((n, l) => n + overlapDays(l.start, l.end, range.from, range.to), 0);
+      const periodDays = overlapDays(range.from, range.to, range.from, range.to);
+      const rate = absenteeismRate(days, headcount, periodDays);
+      const people = new Set(sick.map((l) => l.personId)).size;
+      return {
+        kpi: { value: `${rate.toLocaleString("ro-RO")}%`, hint: `${days} ${days === 1 ? "zi" : "zile"} CM · ${people} ${people === 1 ? "persoană" : "persoane"}`, href: "/app/leave?view=sick" },
+        sheet: { name: "Absenteism medical", columns: [{ key: "k", header: "Indicator", width: 36 }, { key: "v", header: "Valoare", width: 14 }], rows: [{ k: "Zile de concediu medical", v: days }, { k: "Persoane", v: people }, { k: "Angajați activi azi", v: headcount }, { k: "Zile calendaristice în perioadă", v: periodDays }, { k: "Rata (%)", v: rate }] },
+      };
+    }
+    case "averages": {
+      const k = await L.contracts();
+      const active = k.rows.filter((r) => activeOn(r.c, r.end, today));
+      const firstStart = new Map<string, string>();
+      for (const r of active) if (!firstStart.has(r.p.id) || r.c.startDate < firstStart.get(r.p.id)!) firstStart.set(r.p.id, r.c.startDate);
+      const births = [...new Map(active.filter((r) => r.p.birthDate).map((r) => [r.p.id, r.p.birthDate!])).values()];
+      const seniority = averageYears([...firstStart.values()], today);
+      const age = averageYears(births, today);
+      const yrs = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("ro-RO")} ani`);
+      return {
+        kpi: { value: yrs(seniority), hint: `Vârsta medie: ${yrs(age)}` },
+        sheet: { name: "Medii", columns: [{ key: "k", header: "Indicator", width: 30 }, { key: "v", header: "Ani", width: 12 }], rows: [{ k: "Vechime medie în firmă", v: seniority }, { k: "Vârstă medie", v: age }] },
+      };
+    }
+    case "probation": {
+      const k = await L.contracts();
+      const rows = k.rows
+        .filter((r) => activeOn(r.c, r.end, today) && r.c.probationEndDate && r.c.probationEndDate >= today)
+        .sort((a, b) => a.c.probationEndDate!.localeCompare(b.c.probationEndDate!));
+      const list = rows.map((r) => ({ primary: `${r.p.lastName} ${r.p.firstName}`, secondary: `Proba se încheie pe ${formatRo(r.c.probationEndDate!)} · ${r.c.jobTitle}`, href: `/app/employees/${r.p.id}` }));
+      return {
+        kpi: { value: String(list.length), hint: list.length === 1 ? "angajat în probă" : "angajați în probă" },
+        list: list.slice(0, 5),
+        note: list.length > 5 ? `Încă ${list.length - 5}: lista completă în exportul Excel.` : undefined,
+        empty: "Niciun angajat în perioada de probă.",
+        sheet: listSheet("În probă", list, ["Persoana", "Proba"]),
       };
     }
     case "celebrations": {

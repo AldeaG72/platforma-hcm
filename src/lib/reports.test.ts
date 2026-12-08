@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeOn, ageGroup, fullYears, parseReportParams, seniorityBand, turnoverRate } from "./reports";
+import { absenteeismRate, activeOn, ageGroup, averageYears, fullYears, overlapDays, parseReportParams, seniorityBand, turnoverRate } from "./reports";
 
 const q = (o: Record<string, string> = {}) => new URLSearchParams(o);
 const TODAY = "2026-12-08";
@@ -45,5 +45,21 @@ describe("turnover", () => {
   it("computes the rate on the average headcount", () => {
     expect(turnoverRate(3, 20, 22)).toBe(14.3);
     expect(turnoverRate(0, 0, 0)).toBe(0);
+  });
+});
+
+describe("dashboard indicators", () => {
+  it("counts the overlapping calendar days", () => {
+    expect(overlapDays("2026-11-28", "2026-12-03", "2026-12-01", "2026-12-08")).toBe(3);
+    expect(overlapDays("2026-12-01", "2026-12-31", "2026-12-01", "2026-12-08")).toBe(8);
+    expect(overlapDays("2026-10-01", "2026-10-05", "2026-12-01", "2026-12-08")).toBe(0);
+  });
+  it("medical absenteeism over the staff's calendar days", () => {
+    expect(absenteeismRate(8, 10, 8)).toBe(10);
+    expect(absenteeismRate(3, 0, 8)).toBe(0);
+  });
+  it("averages years to one decimal, null without data", () => {
+    expect(averageYears(["2020-12-08", "2024-12-08"], "2026-12-08")).toBe(4);
+    expect(averageYears([], "2026-12-08")).toBeNull();
   });
 });
