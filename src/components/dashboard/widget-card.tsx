@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, CalendarX2, CircleMinus, Clock, FileSignature, Inbox, Repeat, Users, type LucideIcon,
+  BarChart3, Bell, CalendarX2, CircleMinus, ClipboardList, Clock, FileSignature, Inbox, Repeat, Users, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { DownloadButton } from "@/components/download-button";
@@ -20,6 +20,7 @@ const ICONS: Partial<Record<WidgetKey, LucideIcon>> = {
   awaiting_signature: FileSignature,
   timesheet_status: Clock,
   negative_balances: CircleMinus,
+  missing_data: ClipboardList,
 };
 
 function Export({ def, period }: { def: Def; period: DashboardPeriod }) {
@@ -140,7 +141,10 @@ export function WidgetCard({ def, chart, data, period, mode, testId = true }: { 
             <EmptyChart text={data.empty ?? "Nu există date pentru perioada aleasă."} />
           )
         ) : (
-          <List data={data} />
+          <>
+            <List data={data} />
+            {data.note ? <p className="mt-3 text-xs text-muted-foreground">{data.note}</p> : null}
+          </>
         )}
       </div>
     </Card>

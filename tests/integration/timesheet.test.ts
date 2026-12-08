@@ -15,7 +15,7 @@ import { makeCnp } from "@/lib/validation/cnp";
 import { createCompany } from "@/server/companies";
 import { AccessError, getLeaveSetup, submitLeave, type LeaveActor } from "@/server/leave";
 import { createEmployee, createSchedule } from "@/server/personnel";
-import { exportTimesheet, getContractMonth, getTimesheet, lateCorrections, mealTickets, saveContractMonth, validateTimesheet } from "@/server/timesheet";
+import { exportTimesheet, getContractMonth, getTimesheet, getTimesheetSetting, lateCorrections, mealTickets, saveContractMonth, saveTimesheetSetting, validateTimesheet } from "@/server/timesheet";
 import { addVariable, bonusDecision, bonusDecisionPreview, deleteVariable, importVariables, variablesPage, variablesTemplate, variablesWorkbook } from "@/server/variables";
 import { ownerDb, resetDatabase } from "../support/owner-db";
 
@@ -182,6 +182,28 @@ describe("entries, validation and locking", () => {
     expect(dayOf(row, "02")).toMatchObject({ hours: 6 });
     expect(row.totals.normDays).toBe(2);
     expect(row.warnings).toEqual([]);
+  });
+
+  it("automatic close: after the day HR chose, managers can no longer change the month; HR still can", async () => {
+    await expect(saveTimesheetSetting(as(boss), { managerCloseDay: "3" })).rejects.toBeInstanceOf(AccessError);
+    expect((await saveTimesheetSetting(hr(), { managerCloseDay: "31" })).ok).toBe(false);
+    expect(await saveTimesheetSetting(hr(), { managerCloseDay: "3" })).toEqual({ ok: true });
+    expect((await getTimesheetSetting(hr())).managerCloseDay).toBe(3);
+    // isolation: the other company keeps no automatic close
+    expect((await getTimesheetSetting(hr(otherCompanyId))).managerCloseDay).toBeNull();
+    // 2 April: still open for the manager
+    expect((await saveContractMonth(as(boss), MONTH, ana.contractId, { note_12: "Înainte" }, "2027-04-02")).ok).toBe(true);
+    expect((await getTimesheet(as(boss), MONTH, {}, "2027-04-02")).managerClose).toEqual({ date: "2027-04-03", closed: false });
+    // 3 April: closed for the manager, open for HR
+    const closed = await saveContractMonth(as(boss), MONTH, ana.contractId, { note_12: "După" }, "2027-04-03");
+    expect(!closed.ok && closed.message).toContain("03.04.2027");
+    expect((await getContractMonth(as(boss), MONTH, ana.contractId, "2027-04-03"))?.canEdit).toBe(false);
+    expect((await saveContractMonth(hr(), MONTH, ana.contractId, { note_12: "HR" }, "2027-04-03")).ok).toBe(true);
+    const audit = await owner.db.select().from(s.auditLog).where(eq(s.auditLog.action, "timesheet.settings_updated"));
+    expect(audit).toHaveLength(1);
+    // switched off again
+    expect(await saveTimesheetSetting(hr(), { managerCloseDay: "" })).toEqual({ ok: true });
+    expect((await getTimesheet(as(boss), MONTH, {}, "2027-04-20")).managerClose).toBeNull();
   });
 
   it("HR validates the month: managers can no longer change it, HR corrects with a reason, kept in history", async () => {

@@ -83,7 +83,7 @@ test("HR sets up the company structure and sees it in the audit log", async ({ p
   await expect(page.getByText("Completați structura firmei")).toBeVisible();
 
   await page.goto("/app/settings/structure");
-  const deptCard = page.locator("div.rounded-lg", { has: page.getByRole("heading", { name: "Departamente" }) });
+  const deptCard = page.locator("[data-slot=card]", { has: page.getByRole("heading", { name: "Departamente" }) });
   await deptCard.getByLabel("Denumire").fill("Producție");
   await deptCard.getByRole("button", { name: "Adaugă" }).click();
   await expect(deptCard.getByRole("cell", { name: "Producție", exact: true })).toBeVisible();

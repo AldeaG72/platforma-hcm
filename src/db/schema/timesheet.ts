@@ -30,6 +30,19 @@ export const timesheet = pgTable(
   (t) => [unique("timesheet_month_uq").on(t.companyId, t.month)],
 );
 
+/**
+ * Company timesheet rules. With `managerCloseDay` set, a month closes for
+ * managers on that day of the following month (HR can still edit and validate).
+ */
+export const timesheetSetting = pgTable("timesheet_setting", {
+  companyId: uuid("company_id")
+    .primaryKey()
+    .references(() => company.id, { onDelete: "cascade" }),
+  managerCloseDay: integer("manager_close_day"),
+  updatedByName: text("updated_by_name"),
+  updatedAt: ts("updated_at"),
+});
+
 export const overtimeMode = pgEnum("overtime_mode", ["paid", "time_off"]);
 
 /**

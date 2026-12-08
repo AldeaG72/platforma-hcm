@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldOther, layoutFromForm, monthEnd, normalizeLayout, periodRange } from "./dashboard";
+import { foldOther, layoutFromForm, monthEnd, normalizeLayout, periodRange, profileGaps } from "./dashboard";
 import { shiftMonthKey as shiftMonth } from "./timesheet";
 
 describe("dashboard layout", () => {
@@ -48,5 +48,19 @@ describe("pie slices", () => {
     const f = foldOther(rows, 5);
     expect(f.map((r) => r.label)).toEqual(["a", "b", "c", "d", "Altele"]);
     expect(f[4].value).toBe(6 + 5 + 4 + 3 + 2);
+  });
+});
+
+describe("profile gaps", () => {
+  const full = {
+    person: { cnp: "2920202000000", idSeries: "SB", idNumber: "123456", domicileAddress: "Sibiu", iban: "RO49AAAA1B31007593840000", emergencyContactPhone: "0700000000" },
+    contract: { workScheduleId: "s", departmentId: "d", managerPersonId: "m", corCode: "432102" },
+  };
+  it("finds nothing on a complete profile", () => {
+    expect(profileGaps(full)).toEqual([]);
+  });
+  it("lists the missing fields in a fixed order, treating blanks as missing", () => {
+    const r = { person: { ...full.person, iban: "  ", idNumber: null }, contract: { ...full.contract, managerPersonId: null, corCode: "" } };
+    expect(profileGaps(r)).toEqual(["act de identitate", "IBAN", "manager", "cod COR"]);
   });
 });

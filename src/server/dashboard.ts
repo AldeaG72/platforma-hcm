@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { withContext } from "@/db/context";
 import { contract, costCenter, dashboardLayout, department, leaveRequest, leaveType, payrollMonth, payrollStatement, payrollStatementLine, person, termination, workPoint } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
-import { DEFAULT_LAYOUT, foldOther, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
+import { DEFAULT_LAYOUT, foldOther, PROFILE_GAPS, profileGaps, monthEnd, normalizeLayout, PERIOD_LABELS, periodRange, shortMonth, widgetDef, type DashboardLayout, type DashboardPeriod, type SeriesPoint, type WidgetKey } from "@/lib/dashboard";
 import { formatRo, type IsoDate } from "@/lib/dates";
 import { fullName, WORK_MODE_LABELS } from "@/lib/personnel-labels";
 import { activeOn, AGE_GROUPS, ageGroup, SENIORITY_BANDS, seniorityBand, turnoverRate } from "@/lib/reports";
@@ -293,6 +293,30 @@ async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: Da
       const all = (await L.alerts()).filter((a) => a.kind === "negative_leave");
       const list = all.map((a) => ({ primary: a.name, secondary: a.text, href: a.href, tone: "warning" as const }));
       return { kpi: { value: String(list.length), hint: list.length === 1 ? "angajat cu sold negativ" : "angajați cu sold negativ" }, list: list.slice(0, 5), more: list.length > 5 ? { text: `Toate cele ${list.length}`, href: "/app/alerts?kind=negative_leave" } : undefined, empty: "Niciun sold de CO negativ.", sheet: listSheet("Solduri CO negative", list) };
+    }
+    case "missing_data": {
+      const k = await L.contracts();
+      const byPerson = new Map<string, { name: string; gaps: Set<string> }>();
+      for (const r of k.rows.filter((r) => activeOn(r.c, r.end, today))) {
+        const gaps = profileGaps({ person: r.p, contract: r.c });
+        if (!gaps.length) continue;
+        const e = byPerson.get(r.p.id) ?? { name: `${r.p.lastName} ${r.p.firstName}`, gaps: new Set<string>() };
+        for (const g of gaps) e.gaps.add(g);
+        byPerson.set(r.p.id, e);
+      }
+      const order = new Map(PROFILE_GAPS.map((g, i) => [g.label, i]));
+      const rows = [...byPerson]
+        .map(([id, e]) => ({ id, name: e.name, gaps: [...e.gaps].sort((a, b) => order.get(a)! - order.get(b)!) }))
+        .sort((a, b) => b.gaps.length - a.gaps.length || a.name.localeCompare(b.name, "ro"));
+      const list = rows.map((r) => ({ primary: r.name, secondary: `Lipsește: ${r.gaps.join(", ")}`, href: `/app/employees/${r.id}`, tone: "warning" as const }));
+      const total = rows.reduce((n, r) => n + r.gaps.length, 0);
+      return {
+        kpi: { value: String(rows.length), hint: rows.length ? `${total} ${total === 1 ? "câmp necompletat" : "câmpuri necompletate"}` : "Profiluri complete" },
+        list: list.slice(0, 5),
+        note: list.length > 5 ? `Încă ${list.length - 5} angajați: lista completă în exportul Excel.` : undefined,
+        empty: "Toți angajații activi au profilul complet.",
+        sheet: listSheet("Date lipsă", list, ["Persoana", "Ce lipsește"]),
+      };
     }
     case "by_department":
       return distribution(L, today, "Pe departamente", "Departament", deptOf);

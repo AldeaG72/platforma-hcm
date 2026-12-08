@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { holidayChecker } from "./working-days";
-import { cellText, effectiveDay, generateMonth, isScheduledDay, monthDays, monthTotals, nightHours, plannedShift, valueOn, type ScheduleDef } from "./timesheet";
+import { cellText, closedForManagers, effectiveDay, isCloseDay, managerCloseDate, generateMonth, isScheduledDay, monthDays, monthTotals, nightHours, plannedShift, valueOn, type ScheduleDef } from "./timesheet";
 
 const isHoliday = holidayChecker();
 const fixed: ScheduleDef = { kind: "fixed", hoursPerDay: 8, startTime: "09:00", endTime: "17:30", breakMinutes: 30, weekdays: [1, 2, 3, 4, 5] };
@@ -214,5 +214,16 @@ describe("shift cycle text", () => {
     expect(parseCycle("abc").ok).toBe(false);
     expect(formatCycle([{ hours: 12, start: "07:00", end: "19:00" }, { hours: 0 }])).toBe("12 07:00-19:00\nL");
     expect(parseCycle(formatCycle([{ hours: 12, start: "07:00", end: "19:00" }, { hours: 0 }]))).toEqual({ ok: true, cycle: [{ hours: 12, start: "07:00", end: "19:00" }, { hours: 0 }] });
+  });
+});
+
+describe("automatic close for managers", () => {
+  it("closes on the chosen day of the following month", () => {
+    expect(managerCloseDate("2027-03", 3)).toBe("2027-04-03");
+    expect(managerCloseDate("2027-12", 28)).toBe("2028-01-28");
+    expect(closedForManagers("2027-03", 3, "2027-04-02")).toBe(false);
+    expect(closedForManagers("2027-03", 3, "2027-04-03")).toBe(true);
+    expect(closedForManagers("2027-03", null, "2030-01-01")).toBe(false);
+    expect([0, 1, 28, 29, 2.5].map(isCloseDay)).toEqual([false, true, true, false, false]);
   });
 });

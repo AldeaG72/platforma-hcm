@@ -403,3 +403,16 @@ export function formatCycle(cycle: ShiftDay[] | null | undefined): string {
 }
 
 export const WEEKDAY_SHORT = ["L", "Ma", "Mi", "J", "V", "S", "D"];
+
+/** Allowed days for the automatic close (1–28, so every month has it). */
+export const isCloseDay = (n: number) => Number.isInteger(n) && n >= 1 && n <= 28;
+
+/** The day a month closes for managers: day `closeDay` of the following month. */
+export function managerCloseDate(month: string, closeDay: number): IsoDate {
+  return `${shiftMonthKey(month, 1)}-${String(closeDay).padStart(2, "0")}`;
+}
+
+/** Whether managers can no longer edit the month on `today` (null: no automatic close). */
+export function closedForManagers(month: string, closeDay: number | null | undefined, today: IsoDate): boolean {
+  return !!closeDay && today >= managerCloseDate(month, closeDay);
+}

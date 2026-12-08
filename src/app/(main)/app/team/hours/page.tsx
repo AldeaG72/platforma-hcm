@@ -1,3 +1,4 @@
+import { addDays, formatRo } from "@/lib/dates";
 import { CodeLegend, MonthNav, TimesheetGrid, TimesheetStatusBadge } from "@/components/timesheet/timesheet-ui";
 import { PageHeader } from "@/components/page-header";
 import { Alert } from "@/components/ui/alert";
@@ -38,7 +39,13 @@ export default async function TeamHoursPage({ searchParams }: { searchParams: Pr
         ) : null}
       </div>
       {!data ? <Alert>Nu aveți persoane în subordine.</Alert> : null}
-      {data?.sheet.status === "validated" ? <Alert>Pontajul lunii a fost validat de HR și nu mai poate fi modificat.</Alert> : null}
+      {data?.sheet.status === "validated" ? (
+        <Alert>Pontajul lunii a fost validat de HR și nu mai poate fi modificat.</Alert>
+      ) : data?.managerClose?.closed ? (
+        <Alert>Pontajul lunii s-a închis pe {formatRo(data.managerClose.date)}. Pentru corecturi, contactați HR.</Alert>
+      ) : data?.managerClose ? (
+        <p className="text-sm text-muted-foreground">Puteți modifica pontajul lunii până pe {formatRo(addDays(data.managerClose.date, -1))} inclusiv.</p>
+      ) : null}
       {data ? (
         <>
           <TimesheetGrid rows={data.rows} days={data.days} month={month} isHoliday={new Set(holidays.map((h) => h.date))} editHref={(id) => `/app/timesheet/${month}/${id}`} />

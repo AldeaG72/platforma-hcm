@@ -16,6 +16,7 @@ import {
   timesheet,
   timesheetCorrection,
   timesheetDay,
+  timesheetSetting,
   workSchedule,
 } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -23,7 +24,10 @@ import { addDays, formatRo, weekday, weekdayRo, type IsoDate } from "@/lib/dates
 import { fullName } from "@/lib/personnel-labels";
 import {
   cellText,
+  closedForManagers,
   effectiveDay,
+  isCloseDay,
+  managerCloseDate,
   generateMonth,
   lastContractDay,
   MANUAL_CODES,
@@ -39,7 +43,7 @@ import {
   type ShiftDay,
 } from "@/lib/timesheet";
 import { AccessError, subordinateIds, type LeaveActor } from "./leave";
-import { holidayCheckFor, type FieldErrors, type Result } from "./personnel";
+import { holidayCheckFor, todayIso, type FieldErrors, type Result } from "./personnel";
 import { officeToPdf } from "./hr-documents";
 import { scheduleDef } from "./schedules";
 
@@ -279,7 +283,7 @@ async function loadRows(tx: Tx, sheet: SheetRow, ids?: string[], filter: { depar
  * The month's timesheet as the actor may see it. An open month is regenerated
  * first, so it always reflects the latest approved leave and contract data.
  */
-export async function getTimesheet(actor: TimesheetActor, month: string, filter: { departmentId?: string; contractId?: string } = {}) {
+export async function getTimesheet(actor: TimesheetActor, month: string, filter: { departmentId?: string; contractId?: string } = {}, today: IsoDate = todayIso()) {
   return withContext({ companyId: actor.companyId }, async (tx) => {
     const ids = await visibleContractIds(tx, actor, month);
     let sheet = await ensureSheet(tx, actor.companyId, month);
@@ -288,14 +292,16 @@ export async function getTimesheet(actor: TimesheetActor, month: string, filter:
       sheet = (await tx.select().from(timesheet).where(eq(timesheet.id, sheet.id)))[0];
     }
     const rows = await loadRows(tx, sheet, ids, filter);
-    return { sheet, rows, days: monthDays(month) };
+    const closeDay = await managerCloseDayOf(tx);
+    const managerClose = closeDay ? { date: managerCloseDate(month, closeDay), closed: closedForManagers(month, closeDay, today) } : null;
+    return { sheet, rows, days: monthDays(month), managerClose };
   });
 }
 
 export type DayDetail = { row: DayRow; effective: EffectiveDay };
 
 /** One contract's month, with the raw entries (for the edit form) and its history. */
-export async function getContractMonth(actor: TimesheetActor, month: string, contractId: string) {
+export async function getContractMonth(actor: TimesheetActor, month: string, contractId: string, today: IsoDate = todayIso()) {
   return withContext({ companyId: actor.companyId }, async (tx) => {
     const ids = await visibleContractIds(tx, actor, month);
     if (ids && !ids.includes(contractId)) throw new AccessError();
@@ -316,7 +322,7 @@ export async function getContractMonth(actor: TimesheetActor, month: string, con
       .from(timesheetCorrection)
       .where(and(eq(timesheetCorrection.timesheetId, sheet.id), eq(timesheetCorrection.contractId, contractId)))
       .orderBy(asc(timesheetCorrection.createdAt));
-    const canEdit = actor.isHr || sheet.status === "open";
+    const canEdit = actor.isHr || (sheet.status === "open" && !closedForManagers(month, await managerCloseDayOf(tx), today));
     return { sheet, row, raw: raw.map((r) => ({ row: r, effective: effectiveOf(r) })), history, canEdit, fields: editableFields(actor) };
   });
 }
@@ -439,13 +445,18 @@ function parseDayInput(raw: Record<string, unknown>, day: number, fields: DayFie
  * A manager may do so for the people below them while the month is open; HR
  * always, but a validated month needs a reason and is logged as a correction.
  */
-export async function saveContractMonth(actor: TimesheetActor, month: string, contractId: string, raw: Record<string, unknown>): Promise<Result<{ changed: number }>> {
+export async function saveContractMonth(actor: TimesheetActor, month: string, contractId: string, raw: Record<string, unknown>, today: IsoDate = todayIso()): Promise<Result<{ changed: number }>> {
   return withContext({ companyId: actor.companyId }, async (tx) => {
     const ids = await visibleContractIds(tx, actor, month);
     if (ids && !ids.includes(contractId)) throw new AccessError();
     const sheet = await ensureSheet(tx, actor.companyId, month);
     const locked = sheet.status === "validated";
     if (locked && !actor.isHr) return { ok: false, fieldErrors: {}, message: "Pontajul lunii a fost validat de HR și nu mai poate fi modificat." };
+    if (!actor.isHr) {
+      const closeDay = await managerCloseDayOf(tx);
+      if (closedForManagers(month, closeDay, today))
+        return { ok: false, fieldErrors: {}, message: `Pontajul lunii s-a închis pentru manageri pe ${formatRo(managerCloseDate(month, closeDay!))}. Pentru corecturi, contactați HR.` };
+    }
     const reason = String(raw.reason ?? "").trim();
     if (locked && !reason) return { ok: false, fieldErrors: { reason: ["Motivul corecturii este obligatoriu după validare."] } };
     const fields = editableFields(actor);
@@ -538,6 +549,47 @@ export async function validateTimesheet(actor: TimesheetActor, month: string, co
       entityType: "timesheet",
       entityId: sheet.id,
       summary: `Pontaj ${monthNameRo(month)} validat (${rows.length} contracte)`,
+    });
+    return { ok: true };
+  });
+}
+
+// ------------------------------------------------------------------ settings
+
+async function managerCloseDayOf(tx: Tx): Promise<number | null> {
+  const [row] = await tx.select({ day: timesheetSetting.managerCloseDay }).from(timesheetSetting);
+  return row?.day ?? null;
+}
+
+/** The company's timesheet rules (HR). */
+export async function getTimesheetSetting(actor: TimesheetActor) {
+  if (!actor.isHr) throw new AccessError();
+  return withContext({ companyId: actor.companyId }, async (tx) => {
+    const [row] = await tx.select().from(timesheetSetting);
+    return { managerCloseDay: row?.managerCloseDay ?? null, updatedByName: row?.updatedByName ?? null, updatedAt: row?.updatedAt ?? null };
+  });
+}
+
+/** Sets or clears the day a month closes for managers (HR, logged). */
+export async function saveTimesheetSetting(actor: TimesheetActor, raw: { managerCloseDay?: unknown }): Promise<Result<object>> {
+  if (!actor.isHr) throw new AccessError();
+  const text = String(raw.managerCloseDay ?? "").trim();
+  const day = text ? Number(text) : null;
+  if (day !== null && !isCloseDay(day)) return { ok: false, fieldErrors: { managerCloseDay: ["Alegeți o zi între 1 și 28, sau lăsați gol."] } };
+  return withContext({ companyId: actor.companyId }, async (tx) => {
+    const [before] = await tx.select().from(timesheetSetting);
+    if ((before?.managerCloseDay ?? null) === day) return { ok: true };
+    await tx
+      .insert(timesheetSetting)
+      .values({ companyId: actor.companyId, managerCloseDay: day, updatedByName: actor.audit.name })
+      .onConflictDoUpdate({ target: timesheetSetting.companyId, set: { managerCloseDay: day, updatedByName: actor.audit.name, updatedAt: new Date() } });
+    await recordAudit(tx, actor.audit, {
+      companyId: actor.companyId,
+      action: "timesheet.settings_updated",
+      entityType: "timesheet_setting",
+      entityId: actor.companyId,
+      summary: day ? `Închidere automată a pontajului pentru manageri: ziua ${day} a lunii următoare` : "Închiderea automată a pontajului pentru manageri a fost oprită",
+      changes: { managerCloseDay: { old: before?.managerCloseDay ?? null, new: day } },
     });
     return { ok: true };
   });

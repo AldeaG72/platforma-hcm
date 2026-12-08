@@ -22,7 +22,8 @@ export type WidgetKey =
   | "leave_by_month"
   | "negative_balances"
   | "cost_by_department"
-  | "cost_by_center";
+  | "cost_by_center"
+  | "missing_data";
 
 export type SeriesPoint = { label: string; value: number; value2?: number };
 export type DashboardWidget = { key: WidgetKey; chart?: ChartType };
@@ -49,6 +50,7 @@ export const WIDGETS: { key: WidgetKey; title: string; description: string; char
   { key: "seniority", title: "Vechime în firmă", description: "Grupe de vechime ale angajaților activi.", charts: ["bar", "pie"] },
   { key: "negative_balances", title: "Solduri CO negative", description: "Angajați care au luat mai mult CO decât li se cuvine în an.", charts: [] },
   { key: "cost_by_department", title: "Cost pe departament", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
+  { key: "missing_data", title: "Date lipsă", description: "Angajați activi cu date incomplete în profil: CNP, act de identitate, adresă, IBAN, program, departament, manager, cod COR, contact de urgență.", charts: [] },
   { key: "cost_by_center", title: "Cost pe centru de cost", description: "Cost de bază (salariile de bază din profil, lunar) și cost real (costul total angajator din statele aprobate, media lunară pe perioadă).", charts: ["bar"] },
 ];
 
@@ -63,6 +65,7 @@ export const DEFAULT_LAYOUT: DashboardLayout = {
     { key: "turnover" },
     { key: "pending" },
     { key: "alerts" },
+    { key: "missing_data" },
     { key: "absent_today" },
     { key: "timesheet_status" },
     { key: "awaiting_signature" },
@@ -135,3 +138,27 @@ export function foldOther<T extends { label: string; value: number; value2?: num
   if (tail.some((r) => r.value2 !== undefined)) other.value2 = tail.reduce((s, r) => s + (r.value2 ?? 0), 0);
   return [...head, other];
 }
+
+/**
+ * The profile fields HR usually needs for payroll, REVISAL and emergencies
+ * (de confirmat: the list). Only says what is missing, never the values.
+ */
+export type ProfileGapInput = {
+  person: { cnp: string | null; idSeries: string | null; idNumber: string | null; domicileAddress: string | null; iban: string | null; emergencyContactPhone: string | null };
+  contract: { workScheduleId: string | null; departmentId: string | null; managerPersonId: string | null; corCode: string | null };
+};
+
+export const PROFILE_GAPS: { key: string; label: string; missing: (r: ProfileGapInput) => boolean }[] = [
+  { key: "cnp", label: "CNP", missing: (r) => !r.person.cnp?.trim() },
+  { key: "id_doc", label: "act de identitate", missing: (r) => !r.person.idSeries?.trim() || !r.person.idNumber?.trim() },
+  { key: "address", label: "adresă de domiciliu", missing: (r) => !r.person.domicileAddress?.trim() },
+  { key: "iban", label: "IBAN", missing: (r) => !r.person.iban?.trim() },
+  { key: "schedule", label: "program de lucru", missing: (r) => !r.contract.workScheduleId },
+  { key: "department", label: "departament", missing: (r) => !r.contract.departmentId },
+  { key: "manager", label: "manager", missing: (r) => !r.contract.managerPersonId },
+  { key: "cor", label: "cod COR", missing: (r) => !r.contract.corCode?.trim() },
+  { key: "emergency", label: "contact de urgență", missing: (r) => !r.person.emergencyContactPhone?.trim() },
+];
+
+/** The labels of the missing fields, in the order above. */
+export const profileGaps = (r: ProfileGapInput) => PROFILE_GAPS.filter((g) => g.missing(r)).map((g) => g.label);

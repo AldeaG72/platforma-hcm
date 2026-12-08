@@ -139,6 +139,26 @@ describe("element data", () => {
     expect((await widgetData(hr("u1", otherId), "cost_by_department", "year", TODAY)).series).toEqual([{ label: "Fără departament", value: 9000, value2: 77777 }]);
   });
 
+  it("missing data: active people of this company only, never the values", async () => {
+    const d = await widgetData(hr("u1"), "missing_data", "year", TODAY);
+    // the test hires have no ID document, address, IBAN, schedule, manager or emergency contact
+    expect(d.kpi?.value).toBe("2");
+    expect(d.list?.map((l) => l.primary)).toEqual(["Panou Ana", "Panou Bia"]);
+    expect(d.list?.[0].secondary).toBe("Lipsește: act de identitate, adresă de domiciliu, IBAN, program de lucru, manager, contact de urgență");
+    expect(d.list?.[0].href).toMatch(/^\/app\/employees\//);
+    expect(JSON.stringify(d)).not.toContain("Străina");
+    const other = await widgetData(hr("u1", otherId), "missing_data", "year", TODAY);
+    expect(other.list?.map((l) => l.primary)).toEqual(["Panou Străina"]);
+    expect(other.list?.[0].secondary).toContain("departament");
+    await owner.db.update(s.person).set({ idSeries: "SB", idNumber: "1", domicileAddress: "Sibiu", iban: "RO49AAAA1B31007593840000", emergencyContactPhone: "0700" }).where(eq(s.person.firstName, "Ana"));
+    const after = await widgetData(hr("u1"), "missing_data", "year", TODAY);
+    // most gaps first
+    expect(after.list?.map((l) => [l.primary, l.secondary])).toEqual([
+      ["Panou Bia", "Lipsește: act de identitate, adresă de domiciliu, IBAN, program de lucru, manager, contact de urgență"],
+      ["Panou Ana", "Lipsește: program de lucru, manager"],
+    ]);
+  });
+
   it("every element computes, with an export sheet", async () => {
     const all = await dashboardData(hr("u1"), { period: "month", widgets: WIDGETS.map((w) => ({ key: w.key, chart: w.charts[0] })) }, TODAY);
     expect(all).toHaveLength(WIDGETS.length);

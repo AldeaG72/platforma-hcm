@@ -28,7 +28,7 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
   const month = sp.month && isValidMonth(sp.month) ? sp.month : todayIso().slice(0, 7);
   const departments = await departmentsOf(actor);
   const dept = departments.some((d) => d.id === sp.dept) ? sp.dept : undefined;
-  const [{ sheet, rows, days }, late, { holidays }] = await Promise.all([getTimesheet(actor, month, { departmentId: dept }), lateCorrections(actor, month), listCompanyHolidays(viewer.companyId, Number(month.slice(0, 4)))]);
+  const [{ sheet, rows, days, managerClose }, late, { holidays }] = await Promise.all([getTimesheet(actor, month, { departmentId: dept }), lateCorrections(actor, month), listCompanyHolidays(viewer.companyId, Number(month.slice(0, 4)))]);
   const holidaySet = new Set(holidays.map((h) => h.date));
   const deptQ = dept ? `&dept=${dept}` : "";
   const exp = (format: string, pdf = false) => `/app/timesheet/export?month=${month}&format=${format}${deptQ}${pdf ? "&pdf=1" : ""}`;
@@ -47,6 +47,8 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
           <span className="text-xs text-muted-foreground">
             de {sheet.validatedByName} la {time.format(sheet.validatedAt)}
           </span>
+        ) : managerClose ? (
+          <span className="text-xs text-muted-foreground">{managerClose.closed ? `Închis pentru manageri din ${formatRo(managerClose.date)}` : `Se închide pentru manageri pe ${formatRo(managerClose.date)}`}</span>
         ) : null}
         <form className="ml-auto flex items-end gap-2" action="/app/timesheet">
           <input type="hidden" name="month" value={month} />

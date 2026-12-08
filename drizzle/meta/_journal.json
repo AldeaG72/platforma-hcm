@@ -134,6 +134,20 @@
       "when": 1796800000000,
       "tag": "0018_contract_register_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796800000100,
+      "tag": "0019_timesheet_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796800000200,
+      "tag": "0020_timesheet_setting_rls",
+      "breakpoints": true
     }
   ]
 }
