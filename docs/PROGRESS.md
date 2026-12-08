@@ -154,6 +154,24 @@ Audit complet: 493 de pagini pe 6 roluri, 134 de descărcări și fluxul unei fi
 - **Descărcări vizibile:** toate linkurile de descărcare (adeverințe, documentul furnizorului, documentul semnat, fluturași, modele, exporturi Excel, versiuni de modele și de documente de luat la cunoștință, dosarul angajatului) sunt acum butoane cu iconiță (`DownloadButton`). Pe solicitare, documentul de semnat se descarcă direct din „Pasul următor”, iar după finalizare apare „Descarcă documentul semnat”. Online, unde conversia PDF nu e disponibilă, „Descarcă PDF” deschide versiunea de printat (Salvează ca PDF).
 - **Limitare cunoscută a versiunii online:** fișierele (fluturași, fișa de aptitudine) sunt create la build în `/tmp` și nu există la rulare, deci descărcarea lor online dă eroare. Înainte de date reale trebuie o stocare de fișiere persistentă (ex. Supabase Storage).
 
+### 2026-12-08 — Redesign și funcții noi (branch `redesign/ui`)
+Branch separat; `main` rămâne neschimbat până la acordul product owner-ului.
+- **Redesign (doar interfață, fără schimbări de logică sau API):**
+  - tokeni de design: albastru „ink” ca culoare principală, neutre calde, fontul Inter, mod luminos și întunecat;
+  - componente în stilul shadcn (butoane, carduri, badge-uri, meniuri, dialoguri, tooltip-uri, notificări toast);
+  - meniu lateral pliabil, pe grupuri și cu iconițe; căutare Ctrl/⌘K; clopoțel cu alerte; meniul contului cu alegerea temei;
+  - panou cu rând de indicatori; lista de angajați cu coloane alese, sortare, filtre și avatare; fișa angajatului; ecranul de autentificare împărțit în două;
+  - pagină de eroare prietenoasă. **Fără** schelet de încărcare pe tot grupul: streaming-ul făcea ca paginile inexistente / din altă firmă să răspundă 200 în loc de 404.
+  - Pozele Unsplash nu sunt încă puse: conectorul Unsplash cere confirmarea adresei de email a contului.
+- **Funcții noi (comparația cu Global Records):**
+  - **Date lipsă** (element de panou): angajați activi fără CNP, act de identitate, adresă, IBAN, program, departament, manager, cod COR sau contact de urgență; doar ce lipsește, niciodată valorile. Lista câmpurilor **de confirmat**.
+  - **Închiderea pontajului pentru manageri:** HR alege ziua din luna următoare (1–28, Setări → Programe de lucru); de atunci managerii nu mai pot modifica luna, HR da. Validarea rămâne a HR.
+  - **Calendarul concediilor:** coduri și culori pe tip (CO, CM, CFP, evenimente), sărbători marcate, rând „Absenți” pe zile; la HR filtru pe departament și „doar cei cu absențe”. Managerii văd CM ca „A” (absent).
+  - **Zile de naștere și aniversări în firmă:** doar cu acordul persoanei (Profilul meu, se poate retrage, jurnalizat); ziua și luna, fără an; card pe pagina angajatului (14 zile) și element de panou HR (30 de zile).
+  - **Indicatori noi pe panou:** absenteism medical (zile CM / zile calendaristice ale efectivului, **de confirmat** formula), vechime și vârstă medie, angajați în perioada de probă.
+  - **Evaluarea performanței:** HR pornește o evaluare (perioadă, termen, criterii, scală 1–5) pentru contractele active în perioadă, evaluator = managerul din contract (HR îl poate schimba); angajatul face autoevaluarea, evaluatorul dă note, calificativ general, comentariu și obiective; angajatul confirmă că a citit. Fiecare parte devine vizibilă celuilalt doar după trimitere. Export Excel, închidere de HR, jurnal. Criteriile implicite, scala și fluxul sunt **de confirmat**.
+- Migrări: 0019–0020 `timesheet_setting` (+RLS), 0021 `person.celebrations_consent`, 0022–0023 `evaluation_cycle`, `evaluation` (+RLS). Atenție: migrarea 0018 avea un `when` scris de mână în viitor; migrările noi au `when` ulterior, altfel drizzle le sare.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -229,6 +247,7 @@ Audit complet: 493 de pagini pe 6 roluri, 134 de descărcări și fluxul unei fi
 - Etapa 6: `payroll_provider`, `payroll_provider_user`, `payroll_provider_client`, `payroll_month` (stadiul lunii), `payroll_message`, `bonus_decision_record`, `payroll_statement` (versiuni + diferențe), `payroll_statement_line`, `payroll_file` (fluturași / documente, nepublicat / publicat), `document_request_type`, `document_request`, `document_request_event`. RLS (inclusiv acces furnizor doar la clienții lui) + trigger de firmă (`drizzle/0011_payroll.sql`, `0012_payroll_rls.sql`, `0013_payroll_trigger_fix.sql`).
 - Etapa 7: `ack_document` (titlu, tip, departamente vizate, versiunea curentă, activ), `ack_document_version` (PDF + imaginile paginilor, notă), `ack_reading` (pagini văzute, timp măsurat pe server), `acknowledgement` (versiune, timp, nr. pagini, IP, browser, data), `dashboard_layout` (pe utilizator, `*` = implicit firmă: elemente, tip grafic, perioadă). RLS + trigger de firmă (`drizzle/0014_analytics.sql`, `0015_analytics_rls.sql`).
 - Ajustări etapa 7: `alert_setting` (pragurile alertelor pe firmă, JSON validat la citire) + RLS (`drizzle/0016_alert_settings.sql`, `0017_alert_settings_rls.sql`).
+- Funcții noi (redesign): `timesheet_setting.manager_close_day`, `person.celebrations_consent`, `evaluation_cycle` (perioadă, termen, criterii JSON, deschisă/închisă), `evaluation` (contract, persoană, evaluator, note și comentarii pe ambele părți, calificativ, obiective, confirmare). RLS (`drizzle/0020_timesheet_setting_rls.sql`, `0023_performance_rls.sql`).
 - Amânate: importul din Excel al programului individual (etapa 5); sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
