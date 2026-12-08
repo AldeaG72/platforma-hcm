@@ -211,7 +211,11 @@ async function compute(key: WidgetKey, actor: LeaveActor, L: Loaders, period: Da
       const people = new Set(active.map((r) => r.p.id)).size;
       const suspended = active.filter((r) => r.c.status === "suspended").length;
       return {
-        kpi: { value: String(active.length), hint: `${people} ${people === 1 ? "persoană" : "persoane"}${suspended ? ` · ${suspended} suspendate` : ""}`, href: "/app/employees" },
+        kpi: {
+          value: String(people),
+          hint: `${people === 1 ? "persoană" : "persoane"} · ${active.length} ${active.length === 1 ? "contract activ" : "contracte active"}${suspended ? `, ${suspended} ${suspended === 1 ? "suspendat" : "suspendate"}` : ""}`,
+          href: "/app/employees",
+        },
         sheet: { name: "Angajați activi", columns: [{ key: "label", header: "Indicator", width: 30 }, { key: "value", header: "Valoare", width: 12, kind: "number" }], rows: [{ label: "Contracte active", value: active.length }, { label: "Persoane", value: people }, { label: "Contracte suspendate", value: suspended }] },
       };
     }

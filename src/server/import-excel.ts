@@ -1145,7 +1145,7 @@ async function applyPlan(tx: Tx, actor: AuditActor, companyId: string, plan: Imp
         });
       }
     } else {
-      const id = await insertContractRow(tx, companyId, personId, data as ContractInput & { managerPersonId: string | null });
+      const id = await insertContractRow(tx, companyId, personId, data as ContractInput & { managerPersonId: string | null }, actor);
       await recordAudit(tx, actor, {
         companyId,
         action: "contract.created",

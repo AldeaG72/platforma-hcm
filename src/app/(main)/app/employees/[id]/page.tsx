@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { requireCompanyRole } from "@/lib/viewer";
 import { signedFileUrl } from "@/server/documents";
 import { eventsOfPerson } from "@/server/employment-events";
-import { addendaOf, listGenerated } from "@/server/hr-documents";
+import { addendaOf, listGenerated, prepareDocument } from "@/server/hr-documents";
 import { getEmployee, getLookups, todayIso } from "@/server/personnel";
 import { GeneratedStatusBadge } from "../../documents/status";
 import { UserStatusBadge } from "@/components/status-badges";
@@ -86,12 +86,25 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     listGenerated(viewer.companyId, { personId: id }),
     contract ? addendaOf(viewer.companyId, contract.id) : Promise.resolve([]),
   ]);
-  const leaveYear = sp.year && /^\d{4}$/.test(sp.year) ? Number(sp.year) : Number(today.slice(0, 4));
+  // Leave years: from the first contract's start to next year, never earlier (the selector used to go back forever).
+  const thisYear = Number(today.slice(0, 4));
+  const firstYear = Math.min(thisYear, ...contracts.map((c) => Number(c.startDate.slice(0, 4))));
+  const lastYear = thisYear + 1;
+  const askedYear = sp.year && /^\d{4}$/.test(sp.year) ? Number(sp.year) : thisYear;
+  const leaveYear = Math.min(lastYear, Math.max(firstYear, askedYear));
   const [balances, leaveRequests, account] = await Promise.all([
     tab === "leave" ? personBalances(viewer.companyId, id, leaveYear, today) : Promise.resolve([]),
     tab === "leave" ? personRequests(await leaveActorOf(viewer), id) : Promise.resolve([]),
     tab === "identity" ? employeeAccount(viewer.companyId, id) : Promise.resolve(null),
   ]);
+  // Until the contract document exists, say up front what is still missing for it (audit 2026-12-08:
+  // HR used to find out only when pressing "Generează contractul").
+  const contractMissing =
+    contract && contract.status !== "terminated" && (tab === "identity" || tab === "contract") && !generated.some((g) => g.templateCode === "contract")
+      ? await prepareDocument(viewer.companyId, { code: "contract", contractId: contract.id })
+          .then((r) => r?.missing ?? [])
+          .catch(() => [])
+      : [];
   const terminationOf = (contractId: string) => events.terminations.find((t) => t.contractId === contractId);
   const gen = (code: string, extra = "") => `${"/app/employees/" + id}/documents/new?code=${code}&c=${contract?.id}${extra}`;
 
@@ -133,6 +146,11 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         }
       />
       {sp.created ? <Alert variant="success" className="mb-4">Angajatul a fost salvat.</Alert> : null}
+      {contractMissing.length ? (
+        <Alert className="mb-4">
+          Pentru generarea contractului individual de muncă mai lipsesc: {contractMissing.join(", ")}. Completați-le în fișă (tabul Identitate sau Contract) sau în setările firmei.
+        </Alert>
+      ) : null}
 
       <nav className="mb-6 flex gap-1 overflow-x-auto border-b" aria-label="Fișa angajatului">
         {TABS.map((t) => (
@@ -348,7 +366,14 @@ export default async function EmployeePage({ params, searchParams }: { params: P
                 ["Mod de lucru", WORK_MODE_LABELS[contract.workMode]],
               ]}
             />
-            <p className="mt-4 text-xs text-muted-foreground">Pontajul și condica după programul fiecăruia vin în etapa 5.</p>
+            {contract.workScheduleId ? (
+              <p className="mt-4 text-xs text-muted-foreground">Pontajul și condica se calculează după acest program.</p>
+            ) : (
+              <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                Contractul nu are program de lucru. Pontajul îl calculează implicit luni–vineri, {contract.hoursPerDay} ore/zi, iar contractul nu se poate genera.
+                Alegeți programul din tabul <Link href={tabHref("contract")} className="underline">Contract</Link> („Modifică contractul”).
+              </p>
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -357,7 +382,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
         <div className="grid gap-6">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>Anul:</span>
-            {[leaveYear - 1, leaveYear, leaveYear + 1].map((y) => (
+            {[leaveYear - 1, leaveYear, leaveYear + 1].filter((y) => y >= firstYear && y <= lastYear).map((y) => (
               <Link key={y} href={`${base}?tab=leave&year=${y}`} className={cn("rounded-md border px-2 py-1", y === leaveYear && "border-primary font-medium text-primary")}>
                 {y}
               </Link>
@@ -396,8 +421,12 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             </div>
           ))}
           <section className="grid gap-2">
-            <h2 className="font-medium">Cereri</h2>
-            <RequestsTable rows={leaveRequests} showPerson={false} empty="Nicio cerere de concediu." />
+            <h2 className="font-medium">Cereri în {leaveYear}</h2>
+            <RequestsTable
+              rows={leaveRequests.filter((r) => r.startDate.slice(0, 4) <= String(leaveYear) && r.endDate.slice(0, 4) >= String(leaveYear))}
+              showPerson={false}
+              empty={`Nicio cerere de concediu în ${leaveYear}.`}
+            />
           </section>
         </div>
       ) : null}

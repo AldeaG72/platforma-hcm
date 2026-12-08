@@ -9,6 +9,7 @@ import { TERMINATION_CATEGORY_LABELS, terminationBasis } from "@/lib/employment-
 import { fullName } from "@/lib/personnel-labels";
 import { requireCompanyRole } from "@/lib/viewer";
 import { eventsOfPerson, terminationDefaults } from "@/server/employment-events";
+import { personBalances } from "@/server/leave";
 import { todayIso } from "@/server/personnel";
 import { cancelTerminationAction } from "../../../../actions";
 import { loadContract } from "../../../contract-page";
@@ -87,7 +88,7 @@ export default async function TerminatePage({ params, searchParams }: { params: 
             <CardHeader>
               <CardTitle>Lichidare</CardTitle>
               <CardDescription>
-                Valorile intră automat în nota de lichidare. Concediile medicale și fără plată vor fi preluate din modulul de concedii (etapa 4); până atunci se completează manual.
+                Valorile intră automat în nota de lichidare. Zilele de concediu au fost preluate la înregistrarea încetării din concediile aprobate; le puteți corecta aici.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -109,15 +110,21 @@ export default async function TerminatePage({ params, searchParams }: { params: 
 }
 
 async function TerminateFormLoader({ companyId, personId, contractId, today }: { companyId: string; personId: string; contractId: string; today: string }) {
-  const defaults = await terminationDefaults(companyId, contractId, today);
+  const year = Number(today.slice(0, 4));
+  const [defaults, balances] = await Promise.all([terminationDefaults(companyId, contractId, today), personBalances(companyId, personId, year, today)]);
   if (!defaults) return null;
   const c = defaults.contract;
+  // Leave already in the platform for the year of termination (approved requests), so HR does not retype it.
+  const b = balances.find((x) => x.contract.id === contractId);
+  const daysOf = (code: string) => b?.others.filter((o) => o.code === code).reduce((n, o) => n + o.days, 0) ?? 0;
+  const leave = { year, carryover: b?.annual.carryover ?? 0, taken: b?.annual.taken ?? 0, planned: b?.annual.planned ?? 0, unpaid: daysOf("CFP"), sick: daysOf("CM") };
   return (
     <TerminateForm
       personId={personId}
       contractId={contractId}
       today={today}
       holidays={defaults.holidays}
+      leave={leave}
       contract={{ startDate: c.startDate, annualLeaveDays: c.annualLeaveDays, noticeResignationDays: c.noticeResignationDays, probationEndDate: c.probationEndDate }}
     />
   );

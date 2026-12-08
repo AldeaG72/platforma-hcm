@@ -12,7 +12,8 @@ export type AlertKind =
   | "sick_original"
   | "ack_pending"
   | "negative_leave"
-  | "carryover_expiry";
+  | "carryover_expiry"
+  | "schedule_missing";
 
 export type AlertSeverity = "danger" | "warning" | "info";
 
@@ -39,6 +40,7 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
   ack_pending: "Documente de luat la cunoștință neconfirmate",
   negative_leave: "Solduri CO negative",
   carryover_expiry: "Zile de CO reportate care expiră",
+  schedule_missing: "Program de lucru lipsă sau necompletat",
 };
 
 /** Alerts with a date ahead: how many days before they appear (notice) and become urgent. */

@@ -81,9 +81,9 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
           <CardContent className="grid gap-2 text-sm">
             <ExportLine label="Pontaj clasic" excel={exp("classic")} pdf={exp("classic", true)} />
             <ExportLine label="Condică de prezență" excel={exp("attendance")} pdf={exp("attendance", true)} />
-            <Link href={`${exp("attendance")}&signature=0`} className="text-xs text-muted-foreground hover:underline">
+            <a href={`${exp("attendance")}&signature=0`} className="text-xs text-muted-foreground hover:underline">
               Condica fără coloana de semnătură (Excel)
-            </Link>
+            </a>
           </CardContent>
         </Card>
         <Card>

@@ -6,7 +6,7 @@ import type { PayrollStatus } from "@/lib/payroll";
 import { isValidMonth, shiftMonthKey } from "@/lib/timesheet";
 import { auditActor, requireProviderClient } from "@/lib/viewer";
 import { todayIso } from "@/server/personnel";
-import { payrollMonths, payrollMonthView, type PayrollActor } from "@/server/payroll";
+import { payrollMonthView, type PayrollActor } from "@/server/payroll";
 import { providerClients } from "@/server/providers";
 
 export const metadata = { title: "Luna de salarizare – client" };
@@ -17,8 +17,8 @@ export default async function ProviderClientPage({ params, searchParams }: { par
   const viewer = await requireProviderClient(companyId);
   const actor: PayrollActor = { audit: await auditActor(viewer), companyId, role: "provider" };
   const sp = await searchParams;
-  const [months, clients] = await Promise.all([payrollMonths(actor), providerClients(viewer.user.id, viewer.provider.id)]);
-  const month = sp.month && isValidMonth(sp.month) ? sp.month : (months[0]?.month ?? shiftMonthKey(todayIso().slice(0, 7), -1));
+  const clients = await providerClients(viewer.user.id, viewer.provider.id);
+  const month = sp.month && isValidMonth(sp.month) ? sp.month : shiftMonthKey(todayIso().slice(0, 7), -1); // the month being paid now (audit 2026-12-08)
   const view = await payrollMonthView(actor, month);
   const name = clients.find((c) => c.id === companyId)?.name ?? "";
   const base = `/provider/${companyId}`;

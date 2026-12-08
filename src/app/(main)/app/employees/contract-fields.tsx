@@ -24,6 +24,8 @@ type Values = Record<string, string | number | null | undefined>;
  * that are not changed through an addendum, and asks for the date it applies from.
  */
 export function ContractFields({ state, options, defaults = {}, mode }: { state: FormState; options: ContractOptions; defaults?: Values; mode: "new" | "change" }) {
+  // A new contract in a company with a single schedule / work point gets it preselected.
+  const only = (list: { value: string }[]) => (mode === "new" && list.length === 1 ? list[0].value : undefined);
   const v = (k: string) => state.values?.[k] ?? (defaults[k] === null || defaults[k] === undefined ? undefined : String(defaults[k]));
   const [duration, setDuration] = useState(v("durationType") ?? "indefinite");
   const [norm, setNorm] = useState(v("normType") ?? "full");
@@ -73,8 +75,8 @@ export function ContractFields({ state, options, defaults = {}, mode }: { state:
       <FormSection title="Program și loc de muncă">
         <SelectField name="normType" label="Normă" options={labelOptions(NORM_LABELS)} state={state} required placeholder={null} value={norm} onChange={setNorm} />
         {norm === "part" ? <Field name="hoursPerDay" label="Ore pe zi" type="number" min={1} max={7} state={state} required defaultValue={v("hoursPerDay")} /> : null}
-        <SelectField name="workScheduleId" label="Program de lucru" options={options.schedules} state={state} defaultValue={v("workScheduleId")} />
-        <SelectField name="workPointId" label="Punct de lucru" options={options.workPoints} state={state} defaultValue={v("workPointId")} />
+        <SelectField name="workScheduleId" label="Program de lucru" options={options.schedules} state={state} defaultValue={v("workScheduleId") ?? only(options.schedules)} />
+        <SelectField name="workPointId" label="Punct de lucru" options={options.workPoints} state={state} defaultValue={v("workPointId") ?? only(options.workPoints)} />
         <SelectField name="workMode" label="Mod de lucru" options={labelOptions(WORK_MODE_LABELS)} state={state} required defaultValue={v("workMode") ?? "office"} placeholder={null} />
       </FormSection>
       <FormSection title="Organizare">

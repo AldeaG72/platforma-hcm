@@ -17,7 +17,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const actor: PayrollActor = { audit: await auditActor(viewer), companyId: viewer.companyId, role: "hr" };
   const sp = await searchParams;
   const months = await payrollMonths(actor);
-  const month = sp.month && isValidMonth(sp.month) ? sp.month : (months[0]?.month ?? shiftMonthKey(todayIso().slice(0, 7), -1));
+  const month = sp.month && isValidMonth(sp.month) ? sp.month : shiftMonthKey(todayIso().slice(0, 7), -1); // the month being paid now (audit 2026-12-08)
   const [view, provider] = await Promise.all([payrollMonthView(actor, month), companyProvider(viewer.companyId)]);
   const payments = view.payroll?.status === "approved" ? ((await bankPayments(actor, month)) ?? undefined) : undefined;
 
@@ -35,7 +35,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         <MonthNav month={month} baseHref="/app/payroll" />
         <PayrollStatusBadge status={(view.payroll?.status as PayrollStatus) ?? null} />
       </div>
-      <PayrollPanel view={view} scope={{ kind: "hr" }} base="/app/payroll" payments={payments} />
+      <PayrollPanel view={view} scope={{ kind: "hr" }} base="/app/payroll" payments={payments} hasProvider={Boolean(provider)} />
       {months.length > 1 ? (
         <p className="text-xs text-muted-foreground">
           Alte luni:{" "}

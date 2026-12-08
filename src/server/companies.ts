@@ -3,7 +3,7 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { withContext, type DbContext } from "@/db/context";
-import { company, companyUserRole, user } from "@/db/schema";
+import { company, companyUserRole, user, workSchedule } from "@/db/schema";
 import { diffFields, recordAudit, type AuditActor } from "@/lib/audit";
 import { sendInvitation } from "@/lib/invitations";
 import { isValidCui, normaliseCui } from "@/lib/validation/cui";
@@ -51,7 +51,7 @@ export async function listCompanies() {
         cui: company.cui,
         isActive: company.isActive,
         createdAt: company.createdAt,
-        hrCount: sql<number>`(select count(*)::int from company_user_role r where r.company_id = ${company.id} and r.role = 'hr')`,
+        hrCount: sql<number>`(select count(*)::int from company_user_role r where r.company_id = "company"."id" and r.role = 'hr')`,
       })
       .from(company)
       .orderBy(asc(company.name)),
@@ -67,6 +67,20 @@ export async function createCompany(actor: AuditActor, input: CompanyInput): Pro
   try {
     return await withContext({ platformAdmin: true, userId: actor.userId }, async (tx) => {
       const [row] = await tx.insert(company).values(input).returning({ id: company.id });
+      // A new company starts with the usual full-time schedule, so the first contracts and the timesheet
+      // have a real schedule instead of an implicit one (audit 2026-12-08; de confirmat: 09:00–17:30).
+      await tx.insert(workSchedule).values({
+        companyId: row.id,
+        name: "L–V 8 ore",
+        kind: "fixed",
+        hoursPerDay: 8,
+        startTime: "09:00",
+        endTime: "17:30",
+        breakMinutes: 30,
+        workDays: "luni până vineri",
+        weekdays: [1, 2, 3, 4, 5],
+        description: "Program standard, creat automat; îl puteți modifica.",
+      });
       await recordAudit(tx, actor, {
         companyId: row.id,
         action: "company.created",

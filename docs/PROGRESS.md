@@ -121,6 +121,38 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - Doar pentru versiunea de test: 2FA nu e obligatoriu (`REQUIRE_2FA_FOR_PRIVILEGED=false`); căsuța de email de test (`/dev/emails`) e deschisă doar administratorului platformei (`TEST_MAILBOX=1`); fișierele încărcate stau în `/tmp` și nu sunt permanente; lipsesc `pdftoppm` și LibreOffice (paginile documentelor de luat la cunoștință și PDF-urile generate).
 - **Înainte de date reale:** stocare permanentă a fișierelor, SMTP real, 2FA obligatoriu, verificarea certificatului bazei de date, fără `TEST_SEED` / `TEST_MAILBOX`.
 
+### 2026-12-08 — Audit funcțional și corecturi
+Audit complet: 493 de pagini pe 6 roluri, 134 de descărcări și fluxul unei firme noi, create de la zero. Raportul este în `docs/AUDIT-2026-12-08.md`. Au fost corectate toate punctele lui:
+- **Admin:** coloana „Utilizatori HR” numără corect; lista de utilizatori arată și rolurile „Manager” (rezultat din subordonați) și „Furnizor payroll”.
+- **Furnizor payroll:** vede doar solicitările pe care HR i le-a trimis efectiv. Una respinsă direct de HR nu mai ajunge la el (GDPR).
+- **Lichidare la încetare:** precompletează CO efectuat și planificat, zilele reportate, CFP și CM din concediile aprobate.
+- **Registrul „Numere contracte”:**
+  - se completează automat la fiecare contract nou (formular, contract nou, import Excel);
+  - migrarea 0018 a adăugat contractele existente;
+  - la generarea contractului din model, documentul se leagă de intrarea deja creată, fără duplicat.
+- **Fișa angajatului:**
+  - arată de la început ce lipsește pentru generarea contractului;
+  - avertizează când contractul nu are program de lucru;
+  - selectorul de ani din „Concedii” nu mai merge înainte de angajare, iar cererile se filtrează pe anul ales.
+- **Firmă nouă:**
+  - primește automat programul „L–V 8 ore” (09:00–17:30, pauză 30 min), de confirmat;
+  - la contract nou, dacă există un singur program sau un singur punct de lucru, acesta e propus.
+- **Pontaj și alerte:**
+  - avertizare pentru contractele fără program de lucru;
+  - alertă nouă „Program de lucru lipsă sau necompletat” (inclusiv programul individual necompletat pe luna curentă), pentru HR și manager.
+- **Salarizare:**
+  - se deschide implicit pe luna trecută (luna care se plătește acum), la HR și la furnizor;
+  - dacă furnizorul nu a descărcat pachetul, încărcarea statului și aprobarea afișează un avertisment. **De confirmat:** avertisment sau blocare.
+- **Panoul HR:** „Angajați activi” numără persoane, cu numărul de contracte alături.
+- **Contract din model:** denumirea ocupației COR se propune din ultima denumire folosită pentru același cod, altfel din funcție.
+- **Texte:** au fost scoase textele rămase de la dezvoltare („etapa 2/4/5”, „până atunci, manual”).
+- **Date de test:**
+  - statele aprobate au CAS, CASS, impozit, net și rest de plată (fictive, simplificate);
+  - pachetul este descărcat înainte de încărcarea statului, iar statul este încărcat înainte de aprobare;
+  - fluturașii sunt publicați la angajați;
+  - istoricul cererilor de concediu are date realiste.
+- **Limitare cunoscută a versiunii online:** fișierele (fluturași, fișa de aptitudine) sunt create la build în `/tmp` și nu există la rulare, deci descărcarea lor online dă eroare. Înainte de date reale trebuie o stocare de fișiere persistentă (ex. Supabase Storage).
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -225,6 +257,7 @@ Toate cele 7 etape din SPEC §15.1 sunt construite. Urmează lista „De făcut 
 - [x] Jurnal de acces
 - [x] Fișiere private cu URL-uri semnate (dosarul angajatului); documentele generate nu se stochează
 - [ ] Criptare la stocare (configurare la găzduire) și HTTPS
+- [ ] Stocare persistentă a fișierelor (online fișierele stau acum în `/tmp`)
 - [ ] Backup automat
 - [ ] Furnizor SMTP real pentru emailuri
 - [ ] Reducerea accesului administratorului platformei (SPEC §14.9)

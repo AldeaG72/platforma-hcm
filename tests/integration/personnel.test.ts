@@ -107,6 +107,12 @@ describe("employees", () => {
       hoursPerDay: 8,
       annualLeaveDays: 20,
     });
+    // The contract number goes into the "Numere contracte" register (audit 2026-12-08).
+    const personId = (r as { personId: string }).personId;
+    const entries = await withContext({ companyId }, (tx) =>
+      tx.select({ number: s.registerEntry.number, kind: s.register.kind }).from(s.registerEntry).innerJoin(s.register, eq(s.register.id, s.registerEntry.registerId)).where(eq(s.registerEntry.personId, personId)),
+    );
+    expect(entries).toEqual([{ number: Number(data.number), kind: "contracts" }]);
   });
 
   it("rejects an invalid CNP, a duplicate CNP, a duplicate marca and probation over the legal maximum", async () => {

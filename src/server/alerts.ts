@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { withContext } from "@/db/context";
-import { alertSetting, contract, contractChange, employeeDocument, generatedDocument, leaveRequest, person } from "@/db/schema";
+import { alertSetting, contract, contractChange, employeeDocument, generatedDocument, leaveRequest, person, timesheetDay, workSchedule } from "@/db/schema";
 import { alertSettingsFromForm, carryoverLeft, daysUntil, expirySeverity, resolveAlertSettings, sortAlerts, type Alert, type AlertKind, type AlertSettings } from "@/lib/alerts";
 import { recordAudit } from "@/lib/audit";
 import { FIELD_LABELS } from "@/lib/audit-labels";
@@ -155,6 +155,29 @@ export async function companyAlerts(companyId: string, today: IsoDate = todayIso
       out.push({ kind: "sick_original", severity: "danger", date: due, personId: s.personId, name: fullName(s), text: `Lipsește originalul certificatului medical ${s.series ?? ""} ${s.no ?? ""} (termen ${formatRo(due)})`.replace(/\s+/g, " "), href: `/app/leave/${s.id}` });
     }
 
+    // work schedules: contracts without one, and individual schedules not filled in for this month
+    const month = today.slice(0, 7);
+    const monthEnd = `${month}-31`;
+    const kinds = new Map((await tx.select({ id: workSchedule.id, kind: workSchedule.kind }).from(workSchedule)).map((w) => [w.id, w.kind]));
+    const individual = active.filter(({ c }) => c.workScheduleId && kinds.get(c.workScheduleId) === "individual").map(({ c }) => c.id);
+    const planned = new Set(
+      individual.length
+        ? (
+            await tx
+              .selectDistinct({ id: timesheetDay.contractId })
+              .from(timesheetDay)
+              .where(and(inArray(timesheetDay.contractId, individual), sql`${timesheetDay.date} between ${`${month}-01`} and ${monthEnd}`, sql`coalesce(${timesheetDay.planHours}, 0) > 0`))
+          ).map((r) => r.id)
+        : [],
+    );
+    for (const { c, ...p } of active) {
+      if (!wanted(c.personId) || c.startDate > monthEnd) continue;
+      if (!c.workScheduleId)
+        out.push({ kind: "schedule_missing", severity: "warning", date: null, personId: c.personId, name: fullName(p), text: `Contractul nu are program de lucru; pontajul se calculează implicit luni–vineri (marca ${c.employeeNo})`, href: profile(c.personId, "schedule") });
+      else if (kinds.get(c.workScheduleId) === "individual" && !planned.has(c.id))
+        out.push({ kind: "schedule_missing", severity: "warning", date: null, personId: c.personId, name: fullName(p), text: `Programul individual pe ${month.slice(5)}.${month.slice(0, 4)} nu este completat; pontajul arată 0 ore (marca ${c.employeeNo})`, href: `/app/timesheet/${month}/${c.id}` });
+    }
+
     // annual leave: negative balances and carried-over days about to expire
     const isHoliday = await holidayCheckFor(tx);
     const year = Number(today.slice(0, 4));
@@ -194,7 +217,7 @@ export async function hrAlerts(actor: LeaveActor, today: IsoDate = todayIso()) {
 
 /** What the manager sees about the people under them, by the visibility rules HR set (Setări → Vizibilitate manageri). */
 function teamKinds(allowed: Set<string>): Set<AlertKind> {
-  const kinds = new Set<AlertKind>(["probation", "contract_end", "document_expiry", "addendum", "ack_pending", "negative_leave", "carryover_expiry"]);
+  const kinds = new Set<AlertKind>(["probation", "contract_end", "document_expiry", "addendum", "ack_pending", "negative_leave", "carryover_expiry", "schedule_missing"]);
   if (allowed.has("identity")) {
     kinds.add("id_expiry");
     kinds.add("permit_expiry");
@@ -236,6 +259,6 @@ export async function managerAlerts(actor: LeaveActor, today: IsoDate = todayIso
       if (a.kind === "document_expiry" && !allowed.has("medical")) text = a.date && a.date < today ? "A expirat un document din dosar (ex. fișa de aptitudine)" : "Expiră un document din dosar (ex. fișa de aptitudine)";
       if (a.kind === "addendum" && !allowed.has("salary")) text = text.replace(/ \(.*\)$/, "");
       if (a.kind === "ack_pending") text = "Nu a confirmat toate documentele de luat la cunoștință";
-      return { ...a, text, href: "/app/team" };
+      return { ...a, text, href: a.kind === "schedule_missing" ? "/app/team/hours" : "/app/team" };
     });
 }

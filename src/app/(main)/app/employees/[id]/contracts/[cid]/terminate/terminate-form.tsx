@@ -21,11 +21,13 @@ type Props = {
   today: string;
   holidays: string[];
   contract: { startDate: string; annualLeaveDays: number; noticeResignationDays: number; probationEndDate: string | null };
+  /** Approved leave of the current year, from the leave module. */
+  leave: { year: number; carryover: number; taken: number; planned: number; unpaid: number; sick: number };
 };
 
 const isoOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function TerminateForm({ personId, contractId, today, holidays, contract }: Props) {
+export function TerminateForm({ personId, contractId, today, holidays, contract, leave }: Props) {
   const [state, action] = useActionState(terminateContractAction.bind(null, personId, contractId), initialFormState);
   const v = state.values ?? {};
   const isHoliday = useMemo(() => {
@@ -36,13 +38,14 @@ export function TerminateForm({ personId, contractId, today, holidays, contract 
   const [requestDate, setRequestDate] = useState(v.requestDate ?? "");
   const [terminationDate, setTerminationDate] = useState(v.terminationDate ?? "");
   const [leaveDue, setLeaveDue] = useState(v.leaveDue ?? "");
-  const [leaveTaken, setLeaveTaken] = useState(v.leaveTaken ?? "0");
+  const [leaveTaken, setLeaveTaken] = useState(v.leaveTaken ?? String(leave.taken + leave.planned));
   const [leaveToCompensate, setLeaveToCompensate] = useState(v.leaveToCompensate ?? "");
   const basis = TERMINATION_BASES.find((b) => b.code === basisCode);
 
   const recompute = (date: string, taken: string) => {
     if (!isoOk(date)) return;
-    const due = leaveEarned(contract.annualLeaveDays, contract.startDate, lastWorkedDay(date));
+    // Earned this year (pro rata) plus the days carried over from last year.
+    const due = leaveEarned(contract.annualLeaveDays, contract.startDate, lastWorkedDay(date)) + leave.carryover;
     setLeaveDue(String(due));
     setLeaveToCompensate(String(Math.max(0, due - (Number(taken) || 0))));
   };
@@ -134,7 +137,7 @@ export function TerminateForm({ personId, contractId, today, holidays, contract 
           <div className="grid gap-1.5">
             <Label htmlFor="f-leaveDue">CO cuvenit în anul încetării</Label>
             <Input id="f-leaveDue" name="leaveDue" type="number" min={0} value={leaveDue} onChange={(e) => setLeaveDue(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Calculat proporțional cu zilele lucrate în an.</p>
+            <p className="text-xs text-muted-foreground">Calculat proporțional cu zilele lucrate în an{leave.carryover ? `, plus ${leave.carryover} zile reportate` : ""}.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="f-leaveTaken">CO efectuat</Label>
@@ -149,7 +152,9 @@ export function TerminateForm({ personId, contractId, today, holidays, contract 
                 setLeaveToCompensate(String(Math.max(0, (Number(leaveDue) || 0) - (Number(e.target.value) || 0))));
               }}
             />
-            <p className="text-xs text-muted-foreground">Din modulul de concedii în etapa 4; până atunci, manual.</p>
+            <p className="text-xs text-muted-foreground">
+              Din concediile aprobate în {leave.year}: {leave.taken} efectuate{leave.planned ? `, ${leave.planned} planificate (anulați-le pe cele de după data încetării)` : ""}.
+            </p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="f-leaveToCompensate">Zile CO de compensat</Label>
@@ -158,9 +163,9 @@ export function TerminateForm({ personId, contractId, today, holidays, contract 
               <p className="text-xs text-amber-700">Sold negativ: {Number(leaveDue) - Number(leaveTaken)} zile.</p>
             ) : null}
           </div>
-          <Field name="unpaidLeaveDays" label="Zile concediu fără plată (anul curent)" type="number" min={0} state={state} defaultValue="0" />
+          <Field name="unpaidLeaveDays" label="Zile concediu fără plată (anul curent)" type="number" min={0} state={state} defaultValue={String(leave.unpaid)} />
           <Field name="unexcusedAbsenceDays" label="Zile absențe nemotivate" type="number" min={0} state={state} defaultValue="0" />
-          <Field name="sickLeaveDays" label="Zile concediu medical" type="number" min={0} state={state} defaultValue="0" />
+          <Field name="sickLeaveDays" label="Zile concediu medical" type="number" min={0} state={state} defaultValue={String(leave.sick)} />
         </div>
       </fieldset>
       <TextareaField name="note" label="Observații" state={state} />

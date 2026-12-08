@@ -66,6 +66,8 @@ beforeAll(async () => {
   ana = await hire(companyId, "Ana", { managerPersonId: boss });
   bogdan = await hire(companyId, "Bogdan");
   stranger = await hire(otherId, "Străin");
+  // Every contract gets the company's default schedule (created with the company); one test below removes it.
+  await owner.pool.query("update contract c set work_schedule_id = w.id from work_schedule w where w.company_id = c.company_id");
 
   // Ana: probation ends in 10 days, identity card expires in 20 days, fitness certificate expired
   await owner.db.update(s.contract).set({ probationEndDate: "2026-12-18" }).where(eq(s.contract.personId, ana));
@@ -196,6 +198,28 @@ describe("alert thresholds set by HR", () => {
       expect(audit[0].companyId).toBe(companyId);
     } finally {
       await owner.db.delete(s.alertSetting).where(eq(s.alertSetting.companyId, companyId));
+    }
+  });
+});
+
+describe("work schedule alerts (audit 2026-12-08)", () => {
+  it("flags a contract without a schedule and an individual schedule not filled in this month", async () => {
+    const strangerContract = (await owner.db.select().from(s.contract).where(eq(s.contract.personId, stranger)))[0];
+    try {
+      await owner.db.update(s.contract).set({ workScheduleId: null }).where(eq(s.contract.id, strangerContract.id));
+      let other = await hrAlerts(hr(otherId), TODAY);
+      expect(other.find((a) => a.kind === "schedule_missing")?.text).toContain("nu are program de lucru");
+
+      const [ind] = await owner.db.insert(s.workSchedule).values({ companyId: otherId, name: "Individual", kind: "individual", hoursPerDay: 8 }).returning();
+      await owner.db.update(s.contract).set({ workScheduleId: ind.id }).where(eq(s.contract.id, strangerContract.id));
+      other = await hrAlerts(hr(otherId), TODAY);
+      const a = other.find((x) => x.kind === "schedule_missing");
+      expect(a?.text).toContain("Programul individual");
+      expect(a?.href).toBe(`/app/timesheet/${TODAY.slice(0, 7)}/${strangerContract.id}`);
+      // The other company never sees it.
+      expect((await companyAlerts(companyId, TODAY)).some((x) => x.kind === "schedule_missing")).toBe(false);
+    } finally {
+      await owner.db.update(s.contract).set({ workScheduleId: strangerContract.workScheduleId }).where(eq(s.contract.id, strangerContract.id));
     }
   });
 });

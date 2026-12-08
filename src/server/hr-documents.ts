@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import mammoth from "mammoth";
 import { withContext, type Tx } from "@/db/context";
 import {
@@ -387,7 +387,14 @@ async function prepareIn(tx: Tx, companyId: string, src: GenerationSource): Prom
     if (src.code === "contract") {
       title = `Contract individual de muncă nr. ${c.number}`;
       telework = isTelework(c.workMode);
-      defaults.denumire_cor = c.jobTitle;
+      // The COR name HR typed last time for the same code, otherwise the job title.
+      const [prev] = await tx
+        .select({ name: sql<string>`${generatedDocument.data}->>'denumire_cor'` })
+        .from(generatedDocument)
+        .where(and(sql`${generatedDocument.data}->>'cod_cor' = ${c.corCode}`, sql`coalesce(${generatedDocument.data}->>'denumire_cor', '') <> ''`))
+        .orderBy(desc(generatedDocument.createdAt))
+        .limit(1);
+      defaults.denumire_cor = prev?.name || c.jobTitle;
     }
   }
 
@@ -551,9 +558,16 @@ export async function generateDocument(actor: AuditActor, companyId: string, inp
     }
 
     let registerId: string | null = null;
+    // The contract number is registered when the contract is saved: generating the document links to that entry.
+    let ownEntryId: string | null = null;
     if (input.register) {
       const reg = await ensureRegister(tx, companyId, input.register.kind);
-      const [dup] = await tx.select({ id: registerEntry.id }).from(registerEntry).where(and(eq(registerEntry.registerId, reg.id), eq(registerEntry.number, input.register.number)));
+      const sameNumber = await tx
+        .select({ id: registerEntry.id, personId: registerEntry.personId, generatedDocumentId: registerEntry.generatedDocumentId })
+        .from(registerEntry)
+        .where(and(eq(registerEntry.registerId, reg.id), eq(registerEntry.number, input.register.number)));
+      ownEntryId = sameNumber.find((e) => e.personId === prep.personId && !e.generatedDocumentId)?.id ?? null;
+      const dup = sameNumber.some((e) => e.id !== ownEntryId);
       if (dup && !input.register.confirmDuplicate) {
         return { ok: false, duplicate: true, message: `Numărul ${input.register.number} există deja în registrul ${REGISTER_LABELS[input.register.kind]}. Bifați confirmarea dacă vreți totuși să-l folosiți.`, fieldErrors: { registerNumber: ["Număr deja folosit."] } };
       }
@@ -577,7 +591,9 @@ export async function generateDocument(actor: AuditActor, companyId: string, inp
         createdByName: actor.name,
       })
       .returning({ id: generatedDocument.id });
-    if (registerId && input.register) {
+    if (ownEntryId) {
+      await tx.update(registerEntry).set({ generatedDocumentId: row.id }).where(eq(registerEntry.id, ownEntryId));
+    } else if (registerId && input.register) {
       await tx.insert(registerEntry).values({
         companyId,
         registerId,

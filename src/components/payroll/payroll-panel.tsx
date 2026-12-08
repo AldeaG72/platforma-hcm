@@ -55,9 +55,11 @@ function Steps({ status }: { status: PayrollStatus }) {
  * The payroll month (SPEC §6.14), shared by HR and the payroll provider: status,
  * monthly package, statement with its checks, payslips, bank file (HR) and messages.
  */
-export function PayrollPanel({ view, scope, base, payments }: { view: View; scope: Scope; base: string; payments?: Payments }) {
+export function PayrollPanel({ view, scope, base, payments, hasProvider = true }: { view: View; scope: Scope; base: string; payments?: Payments; hasProvider?: boolean }) {
   const isHr = scope.kind === "hr";
   const pm = view.payroll;
+  // Step 2 can be skipped: we only warn (de confirmat: block instead?).
+  const packageNotDownloaded = hasProvider && pm && !pm.downloadedAt;
   const month = view.month;
   if (!pm) {
     return (
@@ -106,6 +108,11 @@ export function PayrollPanel({ view, scope, base, payments }: { view: View; scop
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
+            {pm.canUpload && packageNotDownloaded ? (
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                Pachetul lunii nu a fost descărcat încă de furnizor. Statul trebuie făcut pe pontajul, variabilele și modificările validate din pachet.
+              </p>
+            ) : null}
             {pm.canUpload ? (
               <ActionForm action={uploadStatementAction.bind(null, scope, month)} submit={pm.current ? "Încarcă un stat corectat" : "Încarcă statul"} pendingText="Se verifică…" variant={pm.current ? "outline" : "default"}>
                 <Label htmlFor="stat-file">Fișierul statului (.xlsx)</Label>
@@ -187,6 +194,11 @@ export function PayrollPanel({ view, scope, base, payments }: { view: View; scop
                 </Table>
               </div>
             </details>
+            {isHr && pm.canDecide && packageNotDownloaded ? (
+              <Alert className="border-amber-300 bg-amber-50 text-amber-900">
+                Atenție: furnizorul nu a descărcat pachetul lunii. Verificați că statul a fost calculat pe datele validate înainte de aprobare.
+              </Alert>
+            ) : null}
             {isHr && pm.canDecide ? (
               <div className="grid gap-4 border-t pt-3 md:grid-cols-2">
                 <ActionForm action={decideStatementAction.bind(null, month, "approve")} submit="Aprobă statul" pendingText="Se aprobă…">

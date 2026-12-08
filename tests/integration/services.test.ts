@@ -7,7 +7,7 @@ import { withContext } from "@/db/context";
 import * as s from "@/db/schema";
 import type { AuditActor } from "@/lib/audit";
 import { acceptInvitation, findInvitation } from "@/lib/invitations";
-import { addCompanyHrUser, createCompany, updateCompany } from "@/server/companies";
+import { addCompanyHrUser, createCompany, listCompanies, updateCompany } from "@/server/companies";
 import { addHolidayOverride, listCompanyHolidays } from "@/server/holidays";
 import { createStructureItem, listStructure, setStructureItemActive, updateStructureItem } from "@/server/structure";
 import { ownerDb, resetDatabase } from "../support/owner-db";
@@ -158,5 +158,16 @@ describe("HR invitation", () => {
     await expect(
       addCompanyHrUser(actor, { platformAdmin: true }, companyId, { name: "Ana Test", email: "ana@delta.test" }),
     ).rejects.toThrow(/deja rolul HR/);
+  });
+
+  it("the companies list counts each company's HR users (audit 2026-12-08: it showed 0)", async () => {
+    const rows = await listCompanies();
+    expect(rows.find((r) => r.id === companyId)?.hrCount).toBe(1);
+    expect(rows.find((r) => r.id === otherCompanyId)?.hrCount).toBe(1);
+  });
+
+  it("a new company starts with a default full-time schedule", async () => {
+    const schedules = await withContext({ companyId }, (tx) => tx.select().from(s.workSchedule));
+    expect(schedules.map((x) => [x.name, x.kind, x.startTime, x.endTime])).toEqual([["L–V 8 ore", "fixed", "09:00", "17:30"]]);
   });
 });

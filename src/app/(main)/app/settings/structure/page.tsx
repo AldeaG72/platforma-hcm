@@ -13,7 +13,7 @@ export default async function StructurePage() {
   return (
     <div className="grid gap-6">
       <p className="text-sm text-muted-foreground">
-        Listele de mai jos se folosesc în fișa angajatului (etapa 2), în pontaj și în rapoarte. Elementele nu se șterg; se
+        Listele de mai jos se folosesc în fișa angajatului, în pontaj și în rapoarte. Elementele nu se șterg; se
         dezactivează, ca istoricul să rămână corect.
       </p>
       <StructureCard

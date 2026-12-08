@@ -254,6 +254,7 @@ async function loadRows(tx: Tx, sheet: SheetRow, ids?: string[], filter: { depar
     const warnings: string[] = [];
     const kind = r.kind ?? "fixed";
     if (kind === "individual" && !own.some((d) => d.planHours !== null && Number(d.planHours) > 0)) warnings.push("Programul individual al lunii nu este completat.");
+    if (!r.c.workScheduleId) warnings.push("Contractul nu are program de lucru; pontajul este calculat implicit luni–vineri.");
     // The department shown is the one of the last day in force in the month.
     const lastDept = [...own].reverse().find((d) => d.employed)?.departmentId ?? r.c.departmentId;
     rows.push({

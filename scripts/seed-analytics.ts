@@ -95,19 +95,49 @@ export async function seedAnalytics(db: Db, companyId: string, opts: { actorName
     const d = new Date(Date.UTC(y, m - 1 - n, 1));
     return d.toISOString().slice(0, 7);
   };
+  const payslipCat = (await db.select().from(s.documentCategory).where(eq(s.documentCategory.companyId, companyId))).find((c) => c.name === "Fluturași");
+  const r2 = (x: number) => Math.round(x * 100) / 100;
   for (const [n, extra] of [[3, 0.03], [2, 0.05]] as const) {
     const month = back(n);
-    const [pm] = await db.insert(s.payrollMonth).values({ companyId, month, status: "approved", approvedAt: days(n * 30 - 25), approvedByName: opts.actorName }).returning();
-    const [st] = await db.insert(s.payrollStatement).values({ companyId, payrollMonthId: pm.id, fileName: `Stat_${month}_fictiv.xlsx`, uploadedByName: "Furnizor (fictiv)", uploadedByRole: "provider" }).returning();
-    const lines = contracts
-      .filter((r) => r.c.startDate.slice(0, 7) <= month)
-      .map((r, i) => {
-        const base = Number(r.c.baseSalary ?? 0);
-        const gross = Math.round(base * (1 + extra + (i % 4) * 0.02) * 100) / 100; // bonuses / overtime, fictitious
-        const cam = Math.round(gross * 0.0225 * 100) / 100;
-        return { companyId, statementId: st.id, contractId: r.c.id, employeeNo: r.c.employeeNo, name: `${r.p.lastName} ${r.p.firstName}`, baseSalary: base, gross, cam, totalCost: Math.round((gross + cam) * 100) / 100 };
-      });
+    // Realistic order: package downloaded, statement uploaded, then approved by HR.
+    const approvedAt = days(n * 30 - 25);
+    const [pm] = await db
+      .insert(s.payrollMonth)
+      .values({ companyId, month, status: "approved", downloadedAt: days(n * 30 - 21), approvedAt, approvedByName: opts.actorName, createdAt: days(n * 30 - 20) })
+      .returning();
+    const [st] = await db
+      .insert(s.payrollStatement)
+      .values({ companyId, payrollMonthId: pm.id, fileName: `Stat_${month}_fictiv.xlsx`, uploadedByName: "Furnizor (fictiv)", uploadedByRole: "provider", createdAt: days(n * 30 - 23) })
+      .returning();
+    const inMonth = contracts.filter((r) => r.c.startDate.slice(0, 7) <= month);
+    const lines = inMonth.map((r, i) => {
+      const base = Number(r.c.baseSalary ?? 0);
+      const gross = r2(base * (1 + extra + (i % 4) * 0.02)); // bonuses / overtime, fictitious
+      // Simplified Romanian contributions (fictitious, not a payroll calculation): CAS 25%, CASS 10%, tax 10%.
+      const cas = r2(gross * 0.25);
+      const cass = r2(gross * 0.1);
+      const incomeTax = r2((gross - cas - cass) * 0.1);
+      const net = r2(gross - cas - cass - incomeTax);
+      const cam = r2(gross * 0.0225);
+      return { companyId, statementId: st.id, contractId: r.c.id, employeeNo: r.c.employeeNo, name: `${r.p.lastName} ${r.p.firstName}`, baseSalary: base, gross, cas, cass, incomeTax, net, deductions: 0, payable: net, cam, totalCost: r2(gross + cam) };
+    });
     if (lines.length) await db.insert(s.payrollStatementLine).values(lines);
+
+    // Published payslips (fictitious PDFs), so employees see them under "Documentele mele".
+    for (const r of inMonth) {
+      const line = lines.find((l) => l.contractId === r.c.id)!;
+      const pdf = makePdf([`Fluturas de salariu ${month} - DOCUMENT FICTIV`, `${r.p.lastName} ${r.p.firstName}, marca ${r.c.employeeNo}`, `Brut ${line.gross} lei, net ${line.net} lei`]);
+      const key = await store(opts.storageDir, pdf);
+      const title = `Fluturaș ${month}`;
+      const fileName = `${r.c.employeeNo}_fluturas_${month}.pdf`;
+      const [doc] = payslipCat
+        ? await db
+            .insert(s.employeeDocument)
+            .values({ companyId, personId: r.p.id, categoryId: payslipCat.id, title, fileName, storageKey: key, mimeType: "application/pdf", sizeBytes: pdf.length, uploadedByName: "Furnizor (fictiv) (furnizor payroll)" })
+            .returning()
+        : [];
+      await db.insert(s.payrollFile).values({ companyId, payrollMonthId: pm.id, kind: "payslip", title, fileName, storageKey: key, sizeBytes: pdf.length, contractId: r.c.id, status: doc ? "published" : "pending", documentId: doc?.id ?? null, uploadedByName: "Furnizor (fictiv)", publishedAt: doc ? approvedAt : null, createdAt: approvedAt });
+    }
   }
 
   return { documents: 2, confirmed };

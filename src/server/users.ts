@@ -1,8 +1,8 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db/client";
 import { withContext } from "@/db/context";
-import { company, companyUserRole, session, user } from "@/db/schema";
+import { company, companyUserRole, contract, payrollProvider, payrollProviderUser, person, session, user } from "@/db/schema";
 import { recordAudit, type AuditActor } from "@/lib/audit";
 import { sendInvitation } from "@/lib/invitations";
 
@@ -14,16 +14,34 @@ export type AdminUserRow = {
   isPlatformAdmin: boolean;
   twoFactorEnabled: boolean;
   companies: { companyId: string; companyName: string; role: string }[];
+  /** Payroll providers the account works for (SPEC §6.13). */
+  providers: { providerId: string; providerName: string }[];
 };
 
 export async function listAllUsers(): Promise<AdminUserRow[]> {
   const users = await db.select().from(user).orderBy(asc(user.name));
-  const roles = await withContext({ platformAdmin: true }, (tx) =>
+  const roles: { userId: string; companyId: string; companyName: string; role: string }[] = await withContext({ platformAdmin: true }, (tx) =>
     tx
       .select({ userId: companyUserRole.userId, companyId: company.id, companyName: company.name, role: companyUserRole.role })
       .from(companyUserRole)
       .innerJoin(company, eq(company.id, companyUserRole.companyId)),
   );
+  // "Manager" is not a stored role: it follows from someone reporting to the person on an active contract.
+  const managers = await withContext({ platformAdmin: true }, (tx) =>
+    tx
+      .selectDistinct({ userId: person.userId, companyId: company.id, companyName: company.name })
+      .from(contract)
+      .innerJoin(person, eq(person.id, contract.managerPersonId))
+      .innerJoin(company, eq(company.id, person.companyId))
+      .where(and(ne(contract.status, "terminated"))),
+  );
+  const providers = await withContext({ platformAdmin: true }, (tx) =>
+    tx
+      .select({ userId: payrollProviderUser.userId, providerId: payrollProvider.id, providerName: payrollProvider.name })
+      .from(payrollProviderUser)
+      .innerJoin(payrollProvider, eq(payrollProvider.id, payrollProviderUser.providerId)),
+  );
+  for (const m of managers) if (m.userId) roles.push({ userId: m.userId, companyId: m.companyId, companyName: m.companyName, role: "manager" });
   return users.map((u) => ({
     id: u.id,
     name: u.name,
@@ -32,6 +50,7 @@ export async function listAllUsers(): Promise<AdminUserRow[]> {
     isPlatformAdmin: u.isPlatformAdmin,
     twoFactorEnabled: Boolean(u.twoFactorEnabled),
     companies: roles.filter((r) => r.userId === u.id).map(({ companyId, companyName, role }) => ({ companyId, companyName, role })),
+    providers: providers.filter((p) => p.userId === u.id).map(({ providerId, providerName }) => ({ providerId, providerName })),
   }));
 }
 

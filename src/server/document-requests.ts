@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, max, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withContext, type Tx } from "@/db/context";
 import {
@@ -247,7 +247,12 @@ export async function requestDetail(actor: RequestActorCtx, id: string) {
   return withContext({ companyId: actor.companyId }, async (tx) => {
     const row = await loadRequest(tx, id);
     if (!row) return null;
-    if (actor.role === "provider" && (row.type.route !== "outsourcing" || row.r.status === "new" || row.r.status === "cancelled")) return null;
+    if (actor.role === "provider") {
+      if (row.type.route !== "outsourcing" || row.r.status === "new" || row.r.status === "cancelled") return null;
+      // A request HR rejected (or handled) without sending it to outsourcing is none of the provider's business.
+      const [sent] = await tx.select({ id: documentRequest.id }).from(documentRequest).where(and(eq(documentRequest.id, id), sentToProvider()));
+      if (!sent) return null;
+    }
     const events = await tx.select().from(documentRequestEvent).where(eq(documentRequestEvent.requestId, id)).orderBy(asc(documentRequestEvent.createdAt));
     const generated =
       actor.role === "hr"
@@ -315,6 +320,10 @@ export async function addRequestMessage(actor: RequestActorCtx, id: string, body
 
 // ---------------------------------------------------------------- provider
 
+/** True once HR actually sent the request to the provider (an event moved it to "at_provider"). */
+const sentToProvider = () =>
+  sql`exists (select 1 from document_request_event e where e.request_id = "document_request"."id" and e.to_status = 'at_provider')`;
+
 /** The provider's tab (SPEC §6.13): outsourcing requests of the client, once HR validated them. */
 export async function providerRequests(actor: RequestActorCtx) {
   if (actor.role !== "provider") throw new AccessError();
@@ -325,7 +334,7 @@ export async function providerRequests(actor: RequestActorCtx) {
       .innerJoin(documentRequestType, eq(documentRequestType.id, documentRequest.typeId))
       .innerJoin(person, eq(person.id, documentRequest.personId))
       .innerJoin(contract, eq(contract.id, documentRequest.contractId))
-      .where(and(eq(documentRequestType.route, "outsourcing"), inArray(documentRequest.status, ["at_provider", "to_check", "to_sign", "done", "rejected"])))
+      .where(and(eq(documentRequestType.route, "outsourcing"), inArray(documentRequest.status, ["at_provider", "to_check", "to_sign", "done", "rejected"]), sentToProvider()))
       .orderBy(asc(documentRequest.createdAt));
     return rows.map((r) => ({ ...r.r, typeName: r.typeName, name: fullName(r), employeeNo: r.employeeNo }));
   });

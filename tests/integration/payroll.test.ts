@@ -283,6 +283,16 @@ describe("document requests", () => {
     expect(await employeeMayRead(leaveActor(ana), docs[0].documentId!)).toBe(true);
   });
 
+  it("an outsourcing request HR rejects before sending it stays hidden from the provider", async () => {
+    const { types } = await myRequests(reqEmp(bogdan));
+    const income = types.find((t) => t.key === "income")!;
+    const created = await createRequest(reqEmp(bogdan), { typeId: income.id, purpose: "test", periodFrom: "2026-10-01", periodTo: "2026-12-31", copies: "1" });
+    if (!created.ok) throw new Error("create");
+    expect((await rejectRequest(reqHr(), created.id, "Nu este cazul.")).ok).toBe(true);
+    expect((await providerRequests(reqProv())).map((r) => r.id)).not.toContain(created.id);
+    expect(await requestDetail(reqProv(), created.id)).toBeNull();
+  });
+
   it("outsourcing route: provider uploads, HR returns, provider uploads again, HR accepts and finalizes", async () => {
     const { types } = await myRequests(reqEmp(bogdan));
     const income = types.find((t) => t.key === "income")!;

@@ -12,7 +12,7 @@ import { resendInvitationAction, setUserBlockedAction } from "../actions";
 
 export const metadata: Metadata = { title: "Utilizatori" };
 
-const ROLE = { hr: "HR", employee: "Angajat" } as Record<string, string>;
+const ROLE = { hr: "HR", employee: "Angajat", manager: "Manager" } as Record<string, string>;
 
 export default async function AdminUsersPage() {
   const viewer = await requirePlatformAdmin();
@@ -48,6 +48,11 @@ export default async function AdminUsersPage() {
                         <Badge variant="outline">
                           {ROLE[c.role] ?? c.role} · {c.companyName}
                         </Badge>
+                      </Link>
+                    ))}
+                    {u.providers.map((p) => (
+                      <Link key={p.providerId} href="/admin/providers">
+                        <Badge variant="outline">Furnizor payroll · {p.providerName}</Badge>
                       </Link>
                     ))}
                   </div>

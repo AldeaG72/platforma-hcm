@@ -4,7 +4,7 @@ import { z } from "zod";
 import { withContext, type Tx } from "@/db/context";
 import { formatCycle, parseCycle } from "@/lib/timesheet";
 import type { ShiftDay } from "@/db/schema";
-import { contract, contractChange, costCenter, department, dependent, documentCategory, employeeDocument, holidayOverride, person, team, workPoint, workSchedule } from "@/db/schema";
+import { contract, contractChange, costCenter, department, dependent, documentCategory, employeeDocument, holidayOverride, person, register, registerEntry, team, workPoint, workSchedule } from "@/db/schema";
 import { diffFields, recordAudit, type AuditActor } from "@/lib/audit";
 import { isoDate } from "@/lib/dates";
 import { createsCycle, type ManagerEdge } from "@/lib/hierarchy";
@@ -192,12 +192,45 @@ async function contractValues(tx: Tx, companyId: string, personId: string, c: Co
   } as typeof contract.$inferInsert;
 }
 
+/**
+ * Writes the contract number into the "Numere contracte" register (SPEC §6.7), so the register
+ * matches the contracts and proposes the next free number. Non-numeric numbers ("12/A") are skipped.
+ */
+export async function registerContractNumber(
+  tx: Tx,
+  companyId: string,
+  actor: { userId: string | null; name: string | null },
+  k: { number: string; signedOn: string; personId: string; personName: string },
+) {
+  if (!/^\d{1,7}$/.test(k.number.trim())) return;
+  const n = Number(k.number.trim());
+  let [reg] = await tx.select().from(register).where(eq(register.kind, "contracts"));
+  if (!reg) [reg] = await tx.insert(register).values({ companyId, kind: "contracts" }).onConflictDoNothing().returning();
+  if (!reg) [reg] = await tx.select().from(register).where(eq(register.kind, "contracts"));
+  const [same] = await tx
+    .select({ id: registerEntry.id })
+    .from(registerEntry)
+    .where(and(eq(registerEntry.registerId, reg.id), eq(registerEntry.number, n), eq(registerEntry.personId, k.personId)));
+  if (same) return;
+  await tx.insert(registerEntry).values({
+    companyId,
+    registerId: reg.id,
+    number: n,
+    entryDate: k.signedOn,
+    subject: "Contract individual de muncă",
+    counterpart: k.personName,
+    personId: k.personId,
+    createdById: actor.userId,
+    createdByName: actor.name,
+  });
+}
+
 /** Inserts a validated contract (used by the Excel import). */
-export async function insertContractRow(tx: Tx, companyId: string, personId: string, c: ContractInput) {
-  const [k] = await tx
-    .insert(contract)
-    .values(await contractValues(tx, companyId, personId, c))
-    .returning({ id: contract.id });
+export async function insertContractRow(tx: Tx, companyId: string, personId: string, c: ContractInput, actor?: AuditActor) {
+  const values = await contractValues(tx, companyId, personId, c);
+  const [k] = await tx.insert(contract).values(values).returning({ id: contract.id });
+  const [p] = await tx.select({ lastName: person.lastName, firstName: person.firstName }).from(person).where(eq(person.id, personId));
+  await registerContractNumber(tx, companyId, { userId: actor?.userId ?? null, name: actor?.name ?? "Import Excel" }, { number: values.number, signedOn: values.signedOn, personId, personName: p ? fullName(p) : "" });
   return k.id;
 }
 
@@ -359,6 +392,7 @@ export async function createEmployee(actor: AuditActor, companyId: string, raw: 
         .returning({ id: person.id });
       const values = await contractValues(tx, companyId, created.id, c.data);
       const [k] = await tx.insert(contract).values(values).returning({ id: contract.id });
+      await registerContractNumber(tx, companyId, actor, { number: values.number, signedOn: values.signedOn, personId: created.id, personName: fullName(p.data) });
       await recordAudit(tx, actor, {
         companyId,
         action: "person.created",
@@ -427,6 +461,7 @@ export async function addContract(actor: AuditActor, companyId: string, personId
       if (Object.keys(errors).length) throw new InputError(errors);
       const values = await contractValues(tx, companyId, personId, c.data);
       const [k] = await tx.insert(contract).values(values).returning({ id: contract.id });
+      await registerContractNumber(tx, companyId, actor, { number: values.number, signedOn: values.signedOn, personId, personName: fullName(p) });
       await recordAudit(tx, actor, {
         companyId,
         action: "contract.created",

@@ -617,7 +617,9 @@ describe("isolation between companies", () => {
         })
       ).ok,
     ).toBe(false);
-    expect((await registerEntries(otherCompanyId, "contracts")).entries).toHaveLength(0);
+    // The other company's register holds only its own contracts, never this company's.
+    const ownPeople = new Set((await withContext({ companyId }, (tx) => tx.select({ id: s.person.id }).from(s.person))).map((p) => p.id));
+    expect((await registerEntries(otherCompanyId, "contracts")).entries.some((e) => e.personId && ownPeople.has(e.personId))).toBe(false);
     const scan = new File([Buffer.from("%PDF-1.4\n")], "x.pdf");
     expect((await attachSignedCopy(actor, otherCompanyId, g.id, scan)).ok).toBe(false);
   });

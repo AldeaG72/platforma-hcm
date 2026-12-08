@@ -32,7 +32,7 @@ export const PERIOD_LABELS: Record<DashboardPeriod, string> = { month: "Luna ace
 export const CHART_LABELS: Record<ChartType, string> = { bar: "Bare", line: "Linie", pie: "Plăcintă" };
 
 export const WIDGETS: { key: WidgetKey; title: string; description: string; charts: ChartType[]; wide?: boolean }[] = [
-  { key: "headcount", title: "Angajați activi", description: "Contracte active azi.", charts: [] },
+  { key: "headcount", title: "Angajați activi", description: "Persoanele cu contract activ azi (și numărul de contracte).", charts: [] },
   { key: "turnover", title: "Fluctuație", description: "Ieșiri raportate la efectivul mediu din perioadă.", charts: [] },
   { key: "pending", title: "Cereri în așteptare", description: "Concedii de aprobat, solicitări de documente, corectări de date.", charts: [] },
   { key: "alerts", title: "Alerte", description: "Probe, expirări, contracte determinate și celelalte alerte.", charts: [] },

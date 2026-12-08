@@ -84,6 +84,9 @@ export async function seedLeave(db: Db, companyId: string, opts: { actorName: st
   ) => {
     const { p, c } = ppl[key];
     const t = type(typeKey);
+    // Realistic history: asked two weeks before the leave, one step a day, never in the future.
+    const asked = Math.min(Date.now() - 3_600_000, Date.parse(`${range.start}T09:00:00Z`) - 14 * 86_400_000);
+    const when = (step: number) => new Date(Math.min(Date.now() - 60_000 * (10 - step), asked + step * 86_400_000));
     const [row] = await db
       .insert(s.leaveRequest)
       .values({
@@ -96,13 +99,14 @@ export async function seedLeave(db: Db, companyId: string, opts: { actorName: st
         days: countLeaveDays(range.start, range.end, t.unit, isHoliday),
         status,
         createdByName: steps[0] === "submitted_by_hr" ? opts.actorName : `${p.firstName} ${p.lastName}`,
+        createdAt: when(0),
         ...extra,
       })
       .returning();
     const manager = c.managerPersonId ? people.find((x) => x.id === c.managerPersonId) : null;
-    for (const action of steps) {
+    for (const [i, action] of steps.entries()) {
       const actorName = action === "submitted" || action === "cancel_requested" ? `${p.firstName} ${p.lastName}` : action === "manager_approved" ? (manager ? `${manager.firstName} ${manager.lastName}` : opts.actorName) : opts.actorName;
-      await db.insert(s.leaveRequestEvent).values({ companyId, requestId: row.id, action, actorName, reason: action === "cancel_requested" ? "Planurile s-au schimbat" : null });
+      await db.insert(s.leaveRequestEvent).values({ companyId, requestId: row.id, action, actorName, reason: action === "cancel_requested" ? "Planurile s-au schimbat" : null, createdAt: when(i) });
     }
     return row;
   };
