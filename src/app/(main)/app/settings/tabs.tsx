@@ -14,6 +14,7 @@ const TABS = [
   { href: "/app/settings/visibility", label: "Vizibilitate manageri" },
   { href: "/app/settings/documents", label: "Documente" },
   { href: "/app/settings/templates", label: "Modele" },
+  { href: "/app/settings/requests", label: "Solicitări" },
 ];
 
 export function SettingsTabs() {

@@ -7,7 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatRo } from "@/lib/dates";
 import { legalHolidays } from "@/lib/holidays";
 import { leaveActorOf, requireViewer } from "@/lib/viewer";
+import { requestCounts } from "@/server/document-requests";
 import { leaveCounts } from "@/server/leave";
+import { latestPayrollMonths } from "@/server/payroll";
+import { PAYROLL_STATUS_LABELS } from "@/lib/payroll";
 import { timesheetStatus } from "@/server/timesheet";
 import { monthNameRo, shiftMonthKey } from "@/lib/timesheet";
 import { listCompanyUsers } from "@/server/companies";
@@ -42,7 +45,8 @@ export default async function AppHome() {
   const leave = await leaveCounts(actor);
   const thisMonth = new Date().toISOString().slice(0, 7);
   const prevMonth = shiftMonthKey(thisMonth, -1);
-  const [sheetPrev, sheetNow] = await Promise.all([timesheetStatus(actor, prevMonth), timesheetStatus(actor, thisMonth)]);
+  const [sheetPrev, sheetNow, reqs, payrollLatest] = await Promise.all([timesheetStatus(actor, prevMonth), timesheetStatus(actor, thisMonth), requestCounts(active.companyId), latestPayrollMonths([active.companyId])]);
+  const payroll = payrollLatest.get(active.companyId) ?? null;
   const today = new Date().toISOString().slice(0, 10);
   const year = Number(today.slice(0, 4));
   const nextHoliday = [...legalHolidays(year), ...legalHolidays(year + 1)].find((h) => h.date >= today);
@@ -95,6 +99,34 @@ export default async function AppHome() {
               <CardTitle className="text-xl">
                 <Link href={`/app/timesheet?month=${t.month}`} className="hover:underline">
                   {t.status === "validated" ? "Validat" : "Nevalidat"}
+                </Link>
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-1">
+            <CardDescription>{payroll ? `Salarizare ${monthNameRo(payroll.month)}` : "Luna de salarizare"}</CardDescription>
+            <CardTitle className="text-xl">
+              <Link href={payroll ? `/app/payroll?month=${payroll.month}` : "/app/payroll"} className="hover:underline">
+                {payroll ? PAYROLL_STATUS_LABELS[payroll.status] : "Neîncepută"}
+              </Link>
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        {[
+          { label: "Solicitări noi de documente", n: reqs.new, href: "/app/requests" },
+          { label: "Documente de verificat (furnizor)", n: reqs.toCheck, href: "/app/requests" },
+          { label: "Documente de semnat", n: reqs.toSign, href: "/app/requests" },
+        ].map((c) => (
+          <Card key={c.label}>
+            <CardHeader className="pb-1">
+              <CardDescription>{c.label}</CardDescription>
+              <CardTitle className="text-3xl">
+                <Link href={c.href} className="hover:underline">
+                  {c.n}
                 </Link>
               </CardTitle>
             </CardHeader>
