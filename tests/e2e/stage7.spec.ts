@@ -16,7 +16,7 @@ const ALINA = "alina.dobre@alfa.test";
 test("the employee reads the SSM instruction; the button waits for every page and 30 seconds", async ({ page }) => {
   test.setTimeout(150_000);
   await signIn(page, IOANA);
-  await page.goto("/app/me");
+  await expect(page).toHaveURL(/\/app\/me$/);
   await expect(page.getByText(/documente de luat la cunoștință/).first()).toBeVisible();
   await page.goto("/app/me/documents");
   await page.getByRole("link", { name: "Instruire SSM periodică 2026" }).click();
@@ -51,6 +51,7 @@ test("HR sees who confirmed, the alerts and the manager sees only the team's ale
   const ctx = await browser.newContext();
   const manager = await ctx.newPage();
   await signIn(manager, ALINA);
+  await expect(manager).toHaveURL(/\/app/);
   await manager.goto("/app/team/alerts");
   await expect(manager.getByRole("heading", { name: "Alerte" })).toBeVisible();
   await expect(manager.locator("body")).not.toContainText("Actul de identitate");
@@ -123,12 +124,13 @@ test("HR downloads the full company export", async ({ page }) => {
 
 test("the employee cannot open reports, alerts, the dashboard export or the company export", async ({ page }) => {
   await signIn(page, IOANA);
+  await expect(page).toHaveURL(/\/app\/me$/);
   for (const url of ["/app/reports/active_register", "/app/dashboard/export/headcount", "/app/settings/export/download"]) {
     const res = await page.request.get(url);
     expect(res.status(), url).toBe(403);
   }
   for (const url of ["/app/reports", "/app/alerts", "/app/dashboard/customize"]) {
     await page.goto(url);
-    await expect(page).not.toHaveURL(new RegExp(`${url}$`));
+    await expect(page.getByText("Acces interzis")).toBeVisible();
   }
 });
