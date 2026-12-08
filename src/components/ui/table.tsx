@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div className="w-full overflow-x-auto">
-      <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      <table className={cn("w-full caption-bottom text-sm tabular-nums", className)} {...props} />
     </div>
   );
 }
-export const TableHeader = (p: React.ComponentProps<"thead">) => <thead {...p} className={cn("[&_tr]:border-b", p.className)} />;
+export const TableHeader = (p: React.ComponentProps<"thead">) => <thead {...p} className={cn("bg-muted/50 [&_tr]:border-b [&_tr]:hover:bg-transparent", p.className)} />;
 export const TableBody = (p: React.ComponentProps<"tbody">) => <tbody {...p} className={cn("[&_tr:last-child]:border-0", p.className)} />;
-export const TableRow = (p: React.ComponentProps<"tr">) => <tr {...p} className={cn("border-b hover:bg-muted/50", p.className)} />;
+export const TableRow = (p: React.ComponentProps<"tr">) => <tr {...p} className={cn("border-b transition-colors hover:bg-muted/40", p.className)} />;
 export const TableHead = (p: React.ComponentProps<"th">) => (
-  <th {...p} className={cn("h-10 px-3 text-left align-middle font-medium text-muted-foreground whitespace-nowrap", p.className)} />
+  <th {...p} className={cn("h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-medium text-muted-foreground", p.className)} />
 );
-export const TableCell = (p: React.ComponentProps<"td">) => <td {...p} className={cn("p-3 align-middle", p.className)} />;
+export const TableCell = (p: React.ComponentProps<"td">) => <td {...p} className={cn("px-4 py-3 align-middle", p.className)} />;
