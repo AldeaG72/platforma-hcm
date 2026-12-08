@@ -51,11 +51,14 @@ export function CycleForm({ action, year }: { action: Action; year: number }) {
     <form action={formAction} className="grid gap-4">
       <FormMessage state={state} />
       <Field name="name" label="Denumire" required defaultValue={`Evaluare anuală ${year}`} state={state} />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field name="periodFrom" label="Perioada evaluată, de la" type="date" required defaultValue={`${year}-01-01`} state={state} />
-        <Field name="periodTo" label="până la" type="date" required defaultValue={`${year}-12-31`} state={state} />
-        <Field name="dueOn" label="Termen de completare" type="date" required defaultValue={`${year + 1}-01-31`} state={state} />
-      </div>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5 text-sm font-medium">Perioada evaluată</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field name="periodFrom" label="De la" type="date" required defaultValue={`${year}-01-01`} state={state} />
+          <Field name="periodTo" label="Până la" type="date" required defaultValue={`${year}-12-31`} state={state} />
+        </div>
+      </fieldset>
+      <Field name="dueOn" label="Termen de completare" type="date" required defaultValue={`${year + 1}-01-31`} state={state} className="sm:max-w-[calc(50%-0.375rem)]" />
       <TextareaField name="criteria" label="Criterii (câte unul pe rând, cel mult 12)" rows={6} required defaultValue={DEFAULT_CRITERIA.map((c) => c.label).join("\n")} state={state} />
       <p className="text-xs text-muted-foreground">Se creează câte o evaluare pentru fiecare contract activ în perioadă; evaluatorul este managerul din contract. Notele sunt de la 1 la 5.</p>
       <div>

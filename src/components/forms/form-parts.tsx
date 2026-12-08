@@ -47,7 +47,7 @@ export function Field({
   const errors = state?.fieldErrors?.[name];
   const id = `f-${name}`;
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>
         {label}
         {required ? <span className="text-destructive"> *</span> : null}
@@ -117,7 +117,7 @@ export function SelectField({
   const id = `f-${name}`;
   const initial = state?.values?.[name] ?? defaultValue ?? "";
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>
         {label}
         {required ? <span className="text-destructive"> *</span> : null}
@@ -158,7 +158,7 @@ export function TextareaField({ name, label, state, defaultValue, required, clas
   const id = `f-${name}`;
   const initial = state?.values?.[name] ?? defaultValue ?? "";
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>
         {label}
         {required ? <span className="text-destructive"> *</span> : null}
