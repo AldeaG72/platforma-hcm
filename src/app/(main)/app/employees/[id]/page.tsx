@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText, Plus } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
+import { DownloadButton } from "@/components/download-button";
 import { PageHeader } from "@/components/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -465,9 +466,15 @@ export default async function EmployeePage({ params, searchParams }: { params: P
                         {formatRo(doc.createdAt.toISOString().slice(0, 10))}, {doc.uploadedByName}
                       </TableCell>
                       <TableCell className="text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <DownloadButton href={`${signedFileUrl(doc.id, viewer.user.id)}&view=1`} icon="view" newTab>
+                            Deschide
+                          </DownloadButton>
+                          <DownloadButton href={signedFileUrl(doc.id, viewer.user.id)}>Descarcă</DownloadButton>
                         <ActionButton action={deleteDocumentAction.bind(null, id, doc.id)} confirm={`Ștergeți definitiv „${doc.title}” din dosar?`} variant="ghost">
                           Șterge
                         </ActionButton>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

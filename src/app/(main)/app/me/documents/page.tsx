@@ -9,6 +9,7 @@ import { myRequestDocuments } from "@/server/document-requests";
 import { signedFileUrl } from "@/server/documents";
 import { myPayrollDocuments } from "@/server/payroll";
 import { mySignedDocuments } from "@/server/self-service";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Documentele mele" };
 
@@ -32,9 +33,7 @@ function DocTable({ rows, userId, whenLabel }: { rows: Row[]; userId: string; wh
             <TableCell className="font-medium">{d.title}</TableCell>
             <TableCell className="hidden sm:table-cell">{d.when ? date.format(d.when) : "—"}</TableCell>
             <TableCell className="text-right">
-              <a href={signedFileUrl(d.documentId, userId)} className="text-sm font-medium text-primary hover:underline">
-                Descarcă
-              </a>
+              <DownloadButton href={signedFileUrl(d.documentId, userId)}>Descarcă</DownloadButton>
             </TableCell>
           </TableRow>
         ))}

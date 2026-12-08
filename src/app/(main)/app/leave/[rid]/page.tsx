@@ -11,6 +11,7 @@ import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { signedFileUrl } from "@/server/documents";
 import { decisionContext, getLeaveRequest } from "@/server/leave";
 import { todayIso } from "@/server/personnel";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Cerere de concediu" };
 
@@ -97,9 +98,9 @@ export default async function LeaveRequestPage({ params, searchParams }: { param
               <div>
                 <dt className="text-xs text-muted-foreground">Document justificativ</dt>
                 <dd>
-                  <a href={signedFileUrl(r.documentId, viewer.user.id)} className="font-medium text-primary hover:underline">
-                    Descarcă
-                  </a>
+                  <DownloadButton href={signedFileUrl(r.documentId, viewer.user.id)} className="mt-1">
+                    Descarcă documentul
+                  </DownloadButton>
                 </dd>
               </div>
             ) : null}

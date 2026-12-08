@@ -10,6 +10,7 @@ import { formatRo } from "@/lib/dates";
 import { auditActor, requireProviderClient } from "@/lib/viewer";
 import { requestDetail } from "@/server/document-requests";
 import { providerUploadAction } from "@/app/(main)/payroll-actions";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Solicitare" };
 
@@ -48,12 +49,12 @@ export default async function ProviderRequestPage({ params }: { params: Promise<
             <p>Exemplare: {r.copies}</p>
             {r.note ? <p className="whitespace-pre-line">Observații: {r.note}</p> : null}
             {r.providerFileName ? (
-              <p>
-                Document încărcat:{" "}
-                <a href={`${base}/requests/${r.id}/file`} className="text-primary hover:underline">
-                  {r.providerFileName}
-                </a>
-              </p>
+              <div className="mt-2 grid gap-1.5">
+                <p>Document încărcat: {r.providerFileName}</p>
+                <div>
+                  <DownloadButton href={`${base}/requests/${r.id}/file`}>Descarcă documentul</DownloadButton>
+                </div>
+              </div>
             ) : null}
           </CardContent>
         </Card>

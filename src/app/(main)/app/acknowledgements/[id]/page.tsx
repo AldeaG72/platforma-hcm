@@ -12,6 +12,7 @@ import { ACK_STATUS_LABELS } from "@/lib/acknowledgements";
 import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { ackDocumentDetail } from "@/server/acknowledgements";
 import { publishVersionAction, setAckActiveAction } from "../actions";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Document de luat la cunoștință" };
 
@@ -89,13 +90,13 @@ export default async function AckDetailPage({ params, searchParams }: { params: 
             </CardHeader>
             <CardContent className="grid gap-2 text-sm">
               {d.versions.map((v) => (
-                <p key={v.id}>
-                  <a href={`/app/acknowledgements/${d.id}/pdf?v=${v.id}`} className="font-medium text-primary hover:underline">
-                    v{v.version}
-                  </a>{" "}
-                  · {when.format(v.publishedAt)} · {v.publishedByName} · {v.pageKeys.length} pagini
-                  {v.note ? <span className="block text-muted-foreground">{v.note}</span> : null}
-                </p>
+                <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0">
+                  <p>
+                    <span className="font-medium">v{v.version}</span> · {when.format(v.publishedAt)} · {v.publishedByName} · {v.pageKeys.length} pagini
+                    {v.note ? <span className="block text-muted-foreground">{v.note}</span> : null}
+                  </p>
+                  <DownloadButton href={`/app/acknowledgements/${d.id}/pdf?v=${v.id}`}>Descarcă PDF v{v.version}</DownloadButton>
+                </div>
               ))}
             </CardContent>
           </Card>

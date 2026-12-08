@@ -107,7 +107,7 @@ test("the provider sets up 2FA, sees its clients and downloads the month's packa
   expect(names.some((n) => n.startsWith("03_Tichete_de_masa"))).toBe(true);
 
   const tpl = page.waitForEvent("download");
-  await page.getByRole("link", { name: "descarcă modelul" }).click();
+  await page.getByRole("link", { name: "Descarcă modelul statului" }).click();
   template = readFileSync(await (await tpl).path());
   const [{ status }] = await query<{ status: string }>("select status from payroll_month where company_id = $1 and month = $2", [alfaId, MONTH]);
   expect(status).toBe("downloaded");
@@ -225,7 +225,7 @@ test("outsourcing route: employee asks, HR validates, the provider prepares, HR 
   await prov.goto(`/provider/${alfaId}/requests/${id}`);
   await prov.getByLabel("Fișier (PDF, DOCX)").setInputFiles({ name: "adeverinta-venit.pdf", mimeType: "application/pdf", buffer: PDF("adeverinta venit") });
   await prov.getByRole("button", { name: "Trimite la HR" }).click();
-  await expect(prov.getByRole("link", { name: "adeverinta-venit.pdf" })).toBeVisible();
+  await expect(prov.getByRole("link", { name: "Descarcă documentul" })).toBeVisible();
   await pCtx.close();
 
   await hr.reload();
@@ -248,7 +248,7 @@ test("HR-only route: HR generates the certificate from the template and finalize
   await page.getByRole("link", { name: /Adeverință de salariat\s*Neagu Ioana/ }).first().click();
   await page.getByRole("button", { name: "Validează", exact: true }).click();
   await page.getByRole("button", { name: "Generează adeverința" }).click();
-  await expect(page.getByRole("link", { name: "Word" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Descarcă Word" }).first()).toBeVisible();
   await page.getByLabel("Documentul semnat (PDF sau imagine) *").setInputFiles({ name: "adeverinta-salariat.pdf", mimeType: "application/pdf", buffer: PDF("adeverinta salariat") });
   await page.getByRole("button", { name: "Finalizează și publică" }).click();
   await expect(page.getByText("Solicitarea este finalizată; documentul este în contul angajatului.")).toBeVisible();

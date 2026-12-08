@@ -12,6 +12,7 @@ import { signedFileUrl } from "@/server/documents";
 import { docxToHtml, generatedDetail, renderGenerated } from "@/server/hr-documents";
 import { ageText, GeneratedStatusBadge } from "../status";
 import { SignedCopyForm } from "./signed-copy-form";
+import { DownloadButton } from "@/components/download-button";
 
 const when = (d: Date) => d.toLocaleString("ro-RO", { timeZone: "Europe/Bucharest", dateStyle: "short", timeStyle: "short" });
 
@@ -86,9 +87,12 @@ export default async function GeneratedDocumentPage({ params, searchParams }: { 
             </CardHeader>
             <CardContent>
               {g.signedDocumentId ? (
-                <a href={`${signedFileUrl(g.signedDocumentId, viewer.user.id)}&view=1`} target="_blank" rel="noopener noreferrer" className="text-sm underline">
-                  Deschide copia semnată
-                </a>
+                <div className="flex flex-wrap gap-2">
+                  <DownloadButton href={`${signedFileUrl(g.signedDocumentId, viewer.user.id)}&view=1`} icon="view" newTab>
+                    Deschide copia semnată
+                  </DownloadButton>
+                  <DownloadButton href={signedFileUrl(g.signedDocumentId, viewer.user.id)}>Descarcă copia semnată</DownloadButton>
+                </div>
               ) : g.status === "signed" ? (
                 <p className="text-sm text-muted-foreground">Copia semnată a fost ștearsă din dosar.</p>
               ) : (

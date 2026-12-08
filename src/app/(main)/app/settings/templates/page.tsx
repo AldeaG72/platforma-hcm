@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,6 +5,7 @@ import { requireCompanyRole } from "@/lib/viewer";
 import { listTemplates } from "@/server/hr-documents";
 import { activateTemplateAction } from "../actions";
 import { TemplateUpload } from "./template-upload";
+import { DownloadButton } from "@/components/download-button";
 
 const when = (d: Date) => d.toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" });
 
@@ -34,18 +34,14 @@ export default async function TemplatesPage() {
           </CardHeader>
           <CardContent className="grid gap-3 text-sm">
             <div className="flex flex-wrap items-center gap-3">
-              <Link prefetch={false} className="underline" href={`/app/settings/templates/${t.code}/0`}>
-                Descarcă modelul implicit
-              </Link>
+              <DownloadButton href={`/app/settings/templates/${t.code}/0`}>Descarcă modelul implicit</DownloadButton>
               {t.active ? <ActionButton action={activateTemplateAction.bind(null, t.code, 0)}>Revino la modelul implicit</ActionButton> : null}
             </div>
             {t.versions.length ? (
               <ul className="grid gap-1">
                 {t.versions.map((v) => (
                   <li key={v.id} className="flex flex-wrap items-center gap-2">
-                    <Link prefetch={false} className="underline" href={`/app/settings/templates/${t.code}/${v.version}`}>
-                      Versiunea {v.version}
-                    </Link>
+                    <DownloadButton href={`/app/settings/templates/${t.code}/${v.version}`}>Descarcă versiunea {v.version}</DownloadButton>
                     <span className="text-muted-foreground">
                       {v.fileName} · {when(v.createdAt)} · {v.uploadedByName}
                       {v.note ? ` · ${v.note}` : ""}

@@ -4,6 +4,7 @@ import type { ChartType, DashboardPeriod, WIDGETS } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
 import type { WidgetData } from "@/server/dashboard";
 import { BarChart, DataTable, HBarChart, LineChart, PieChart } from "./charts";
+import { DownloadButton } from "@/components/download-button";
 
 type Def = (typeof WIDGETS)[number];
 
@@ -31,9 +32,9 @@ export function WidgetCard({ def, chart, data, period }: { def: Def; chart?: Cha
             ) : null}
             {data.kpi?.hint ? <p className="mt-1 text-xs text-muted-foreground">{data.kpi.hint}</p> : null}
           </div>
-          <a href={`/app/dashboard/export/${def.key}?period=${period}`} className="shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline" title="Exportă datele în Excel">
+          <DownloadButton href={`/app/dashboard/export/${def.key}?period=${period}`} title="Exportă datele în Excel" className="h-7 px-2">
             Excel
-          </a>
+          </DownloadButton>
         </div>
       </CardHeader>
       <CardContent className="flex-1">

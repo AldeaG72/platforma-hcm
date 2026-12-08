@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Download } from "lucide-react";
 import { ValidateForm } from "@/components/timesheet/timesheet-actions";
 import { CodeLegend, MonthNav, TimesheetGrid, TimesheetStatusBadge } from "@/components/timesheet/timesheet-ui";
 import { PageHeader } from "@/components/page-header";
@@ -15,6 +14,7 @@ import { listCompanyHolidays } from "@/server/holidays";
 import { todayIso } from "@/server/personnel";
 import { departmentsOf, getTimesheet, lateCorrections, TIMESHEET_FIELD_LABELS } from "@/server/timesheet";
 import { validateAction } from "./actions";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Pontaj" };
 
@@ -81,9 +81,9 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
           <CardContent className="grid gap-2 text-sm">
             <ExportLine label="Pontaj clasic" excel={exp("classic")} pdf={exp("classic", true)} />
             <ExportLine label="Condică de prezență" excel={exp("attendance")} pdf={exp("attendance", true)} />
-            <a href={`${exp("attendance")}&signature=0`} className="text-xs text-muted-foreground hover:underline">
-              Condica fără coloana de semnătură (Excel)
-            </a>
+            <div>
+              <DownloadButton href={`${exp("attendance")}&signature=0`}>Condica fără coloana de semnătură (Excel)</DownloadButton>
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -95,9 +95,11 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
           </CardHeader>
           <CardContent className="grid gap-2 text-sm">
             <p className="text-muted-foreground">Zile efectiv lucrate × valoarea nominală din profilul angajatului ({tickets.length} angajați cu tichete).</p>
-            <a href={exp("meal_tickets")} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-              <Download className="size-4" /> Export pentru furnizorul payroll (Excel)
-            </a>
+            <div>
+              <DownloadButton href={exp("meal_tickets")} primary>
+                Export pentru furnizorul payroll (Excel)
+              </DownloadButton>
+            </div>
           </CardContent>
         </Card>
         <Card>

@@ -151,6 +151,7 @@ Audit complet: 493 de pagini pe 6 roluri, 134 de descărcări și fluxul unei fi
   - pachetul este descărcat înainte de încărcarea statului, iar statul este încărcat înainte de aprobare;
   - fluturașii sunt publicați la angajați;
   - istoricul cererilor de concediu are date realiste.
+- **Descărcări vizibile:** toate linkurile de descărcare (adeverințe, documentul furnizorului, documentul semnat, fluturași, modele, exporturi Excel, versiuni de modele și de documente de luat la cunoștință, dosarul angajatului) sunt acum butoane cu iconiță (`DownloadButton`). Pe solicitare, documentul de semnat se descarcă direct din „Pasul următor”, iar după finalizare apare „Descarcă documentul semnat”. Online, unde conversia PDF nu e disponibilă, „Descarcă PDF” deschide versiunea de printat (Salvează ca PDF).
 - **Limitare cunoscută a versiunii online:** fișierele (fluturași, fișa de aptitudine) sunt create la build în `/tmp` și nu există la rulare, deci descărcarea lor online dă eroare. Înainte de date reale trebuie o stocare de fișiere persistentă (ex. Supabase Storage).
 
 ## Decizii luate

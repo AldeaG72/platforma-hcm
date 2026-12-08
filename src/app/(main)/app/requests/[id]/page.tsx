@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
+import { DownloadButton } from "@/components/download-button";
 import { ActionForm } from "@/components/payroll/forms";
 import { RequestHistory, RequestStatusBadge, when } from "@/components/payroll/request-ui";
 import { PageHeader } from "@/components/page-header";
@@ -12,6 +13,7 @@ import { formatRo } from "@/lib/dates";
 import { ROUTE_LABELS } from "@/lib/payroll";
 import { auditActor, requireCompanyRole } from "@/lib/viewer";
 import { requestDetail } from "@/server/document-requests";
+import { signedFileUrl } from "@/server/documents";
 import { finalizeRequestAction, generateCertificateAction, rejectRequestAction, requestStepAction, returnRequestAction } from "@/app/(main)/payroll-actions";
 
 export const metadata = { title: "Solicitare" };
@@ -63,24 +65,32 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
               </p>
             ) : null}
             {r.providerFileName ? (
-              <p>
-                Documentul furnizorului:{" "}
-                <a href={`/app/requests/${r.id}/file`} className="text-primary hover:underline">
-                  {r.providerFileName}
-                </a>
-              </p>
+              <div className="mt-2 grid gap-1.5">
+                <p>Documentul furnizorului: {r.providerFileName}</p>
+                <div>
+                  <DownloadButton href={`/app/requests/${r.id}/file`}>Descarcă documentul furnizorului</DownloadButton>
+                </div>
+              </div>
             ) : null}
             {gen ? (
-              <p>
-                Generat din model: {gen.title} –{" "}
-                <a href={`/app/documents/${gen.id}/docx`} className="text-primary hover:underline">
-                  Word
-                </a>{" "}
-                ·{" "}
-                <a href={`/app/documents/${gen.id}/pdf`} className="text-primary hover:underline">
-                  PDF
-                </a>
-              </p>
+              <div className="mt-2 grid gap-1.5">
+                <p>Generat din model: {gen.title}</p>
+                <div className="flex flex-wrap gap-2">
+                  <DownloadButton href={`/app/documents/${gen.id}/docx`}>Descarcă Word</DownloadButton>
+                  <DownloadButton href={`/app/documents/${gen.id}/pdf`}>Descarcă PDF</DownloadButton>
+                  <DownloadButton href={`/app/documents/${gen.id}/print`} icon="print" newTab>
+                    Printează
+                  </DownloadButton>
+                </div>
+              </div>
+            ) : null}
+            {r.finalDocumentId ? (
+              <div className="mt-2 grid gap-1.5">
+                <p>Documentul final, semnat (publicat angajatului)</p>
+                <div>
+                  <DownloadButton href={signedFileUrl(r.finalDocumentId, viewer.user.id)}>Descarcă documentul semnat</DownloadButton>
+                </div>
+              </div>
             ) : null}
           </CardContent>
         </Card>
@@ -128,6 +138,35 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
                   <input type="checkbox" name="confirmDuplicate" /> Confirm numărul, chiar dacă există deja
                 </label>
               </ActionForm>
+            ) : null}
+            {r.status === "to_sign" && (gen || r.providerFileName) ? (
+              <div className="grid gap-2 rounded-md border bg-muted/40 p-3">
+                <p className="text-sm font-medium">Documentul de semnat</p>
+                <div className="flex flex-wrap gap-2">
+                  {gen ? (
+                    <>
+                      <DownloadButton href={`/app/documents/${gen.id}/docx`} primary>
+                        Descarcă Word
+                      </DownloadButton>
+                      <DownloadButton href={`/app/documents/${gen.id}/pdf`}>Descarcă PDF</DownloadButton>
+                      <DownloadButton href={`/app/documents/${gen.id}/print`} icon="print" newTab>
+                        Printează
+                      </DownloadButton>
+                    </>
+                  ) : (
+                    <DownloadButton href={`/app/requests/${r.id}/file`} primary>
+                      Descarcă documentul furnizorului
+                    </DownloadButton>
+                  )}
+                </div>
+              </div>
+            ) : null}
+            {r.status === "to_check" && r.providerFileName ? (
+              <div>
+                <DownloadButton href={`/app/requests/${r.id}/file`} primary>
+                  Descarcă documentul de verificat
+                </DownloadButton>
+              </div>
             ) : null}
             {r.status === "to_sign" ? (
               <ActionForm action={finalizeRequestAction.bind(null, r.id)} submit="Finalizează și publică" pendingText="Se încarcă…">

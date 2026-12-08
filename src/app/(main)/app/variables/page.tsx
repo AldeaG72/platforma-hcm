@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Download } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
 import { ImportVariablesForm, VariableForm } from "@/components/timesheet/timesheet-actions";
@@ -16,6 +15,7 @@ import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { todayIso } from "@/server/personnel";
 import { bonusDecisionPreview, variablesPage } from "@/server/variables";
 import { addVariableAction, deleteVariableAction, importVariablesAction } from "../timesheet/actions";
+import { DownloadButton } from "@/components/download-button";
 
 export const metadata = { title: "Variabilele lunii" };
 
@@ -108,12 +108,11 @@ export default async function VariablesPage({ searchParams }: { searchParams: Pr
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Import din Excel</CardTitle>
             <CardDescription>
-              Coloane: CNP, marcă, nume, tip variabilă, sumă (lei), observații.{" "}
-              <Link href="/app/variables/template" className="font-medium text-primary hover:underline">
-                Descărcați modelul
-              </Link>
-              .
+              Coloane: CNP, marcă, nume, tip variabilă, sumă (lei), observații.
             </CardDescription>
+            <div className="pt-1">
+              <DownloadButton href="/app/variables/template">Descarcă modelul de import</DownloadButton>
+            </div>
           </CardHeader>
           <CardContent>
             <ImportVariablesForm action={importVariablesAction.bind(null, month)} />

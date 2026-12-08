@@ -23,6 +23,7 @@ import {
   uploadStatementAction,
   type Scope,
 } from "@/app/(main)/payroll-actions";
+import { DownloadButton } from "@/components/download-button";
 
 type View = Awaited<ReturnType<typeof payrollMonthView>>;
 type Payments = Awaited<ReturnType<typeof bankPayments>>;
@@ -103,9 +104,10 @@ export function PayrollPanel({ view, scope, base, payments, hasProvider = true }
             <CardTitle className="flex items-center gap-2 text-base">
               <FileSpreadsheet className="size-4" /> Statul de plată
             </CardTitle>
-            <CardDescription>
-              Pe modelul platformei: <a href={`${base}/template?month=${month}`} className="font-medium text-primary hover:underline">descarcă modelul</a> (cu rândurile angajaților din lună și un rând exemplu).
-            </CardDescription>
+            <CardDescription>Pe modelul platformei (cu rândurile angajaților din lună și un rând exemplu).</CardDescription>
+            <div className="pt-1">
+              <DownloadButton href={`${base}/template?month=${month}`}>Descarcă modelul statului</DownloadButton>
+            </div>
           </CardHeader>
           <CardContent className="grid gap-3">
             {pm.canUpload && packageNotDownloaded ? (
@@ -136,11 +138,11 @@ export function PayrollPanel({ view, scope, base, payments, hasProvider = true }
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Stat {monthNameRo(month)}</CardTitle>
             <CardDescription>
-              {pm.lines.length} contracte · brut {lei(pm.totals.gross)} lei · net {lei(pm.totals.net)} lei · rest de plată {lei(pm.totals.payable)} lei · cost total {lei(pm.totals.totalCost)} lei ·{" "}
-              <a href={`${base}/statement?month=${month}`} className="font-medium text-primary hover:underline">
-                export Excel
-              </a>
+              {pm.lines.length} contracte · brut {lei(pm.totals.gross)} lei · net {lei(pm.totals.net)} lei · rest de plată {lei(pm.totals.payable)} lei · cost total {lei(pm.totals.totalCost)} lei
             </CardDescription>
+            <div className="pt-1">
+              <DownloadButton href={`${base}/statement?month=${month}`}>Descarcă statul (Excel)</DownloadButton>
+            </div>
           </CardHeader>
           <CardContent className="grid gap-3">
             {diffs.length ? (
@@ -267,9 +269,9 @@ export function PayrollPanel({ view, scope, base, payments, hasProvider = true }
                   {pending.map((f) => (
                     <TableRow key={f.id}>
                       <TableCell>
-                        <a href={`${base}/files/${f.id}`} className="text-primary hover:underline">
-                          {f.fileName}
-                        </a>
+                        <DownloadButton href={`${base}/files/${f.id}`} className="max-w-full">
+                          <span className="truncate">{f.fileName}</span>
+                        </DownloadButton>
                       </TableCell>
                       <TableCell className="text-sm">{f.title}</TableCell>
                       <TableCell>
