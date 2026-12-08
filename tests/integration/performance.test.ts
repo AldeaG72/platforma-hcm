@@ -124,7 +124,7 @@ describe("flow", () => {
     expect(await submitManager(as("Sef"), anaEval, { score_c1: "4", score_c2: "5", overall: "4", comment: "Foarte bine", goals: "Certificare" })).toEqual({ ok: true });
     const mine = await getEvaluation(as("Ana"), anaEval);
     expect(mine?.manager).toMatchObject({ scores: { c1: 4, c2: 5 }, overall: 4, goals: "Certificare" });
-    expect(mine?.evaluatorName).toBe("Sef Eval");
+    expect(mine?.evaluatorName).toBe("Eval Sef");
     expect(await acknowledgeEvaluation(as("Ana"), anaEval, "Mulțumesc")).toEqual({ ok: true });
     expect((await myEvaluations(as("Ana")))[0]).toMatchObject({ state: "done", overall: 4 });
     const sheet = await cycleSheet(hr(), cycleId);

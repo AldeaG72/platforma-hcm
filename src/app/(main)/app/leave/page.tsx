@@ -171,7 +171,7 @@ async function CalendarView({ actor, companyId, month, today, dept, onlyAway }: 
           <label htmlFor="cal-dept" className="sr-only">
             Departament
           </label>
-          <NativeSelect id="cal-dept" name="dept" defaultValue={dept ?? ""} className="h-8 w-auto text-sm">
+          <NativeSelect id="cal-dept" name="dept" defaultValue={dept ?? ""} className="h-8 w-56 text-sm">
             <option value="">Toate departamentele</option>
             {departments.map(([id, name]) => (
               <option key={id} value={id}>

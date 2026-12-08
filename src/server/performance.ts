@@ -211,11 +211,12 @@ export async function getEvaluation(actor: LeaveActor, id: string) {
     const e = r.e;
     const showManager = r.role !== "self" || !!e.managerSubmittedAt;
     const showSelf = r.role !== "evaluator" || !!e.selfSubmittedAt;
-    let evaluatorName: string | null = e.managerName;
-    if (!evaluatorName && e.evaluatorPersonId) {
+    let evaluatorName: string | null = null;
+    if (e.evaluatorPersonId) {
       const [p] = await tx.select({ lastName: person.lastName, firstName: person.firstName }).from(person).where(eq(person.id, e.evaluatorPersonId));
       evaluatorName = p ? nameOf(p) : null;
     }
+    evaluatorName ??= e.managerName;
     return {
       id: e.id,
       role: r.role,

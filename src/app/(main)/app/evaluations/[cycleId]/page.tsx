@@ -63,8 +63,8 @@ export default async function CyclePage({ params }: { params: Promise<{ cycleId:
               <TableHead className="hidden md:table-cell">Departament</TableHead>
               <TableHead>Evaluator</TableHead>
               <TableHead>Stadiu</TableHead>
-              <TableHead className="hidden lg:table-cell">Autoevaluare</TableHead>
-              <TableHead className="hidden lg:table-cell">Evaluator</TableHead>
+              <TableHead className="hidden lg:table-cell">Media auto.</TableHead>
+              <TableHead className="hidden lg:table-cell">Media evaluator</TableHead>
               <TableHead>Calificativ</TableHead>
             </TableRow>
           </TableHeader>
