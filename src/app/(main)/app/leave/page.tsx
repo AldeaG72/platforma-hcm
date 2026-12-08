@@ -4,13 +4,14 @@ import { ResolveCorrectionForm } from "@/components/leave/leave-actions";
 import { AbsenceCalendar, period, RequestsTable, TabNav, validMonth, monthBounds } from "@/components/leave/leave-ui";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Input, NativeSelect } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatRo } from "@/lib/dates";
 import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { absences, leaveCounts, listCorrections, listLeaveRequests, missingSickOriginals } from "@/server/leave";
+import { listCompanyHolidays } from "@/server/holidays";
 import { listEmployees, todayIso } from "@/server/personnel";
 
 export const metadata = { title: "Concedii" };
@@ -49,7 +50,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
       {view === "pending" ? <PendingView actor={actor} /> : null}
       {view === "all" ? <AllView actor={actor} q={sp.q} year={sp.year} today={today} /> : null}
       {view === "sick" ? <SickView actor={actor} today={today} /> : null}
-      {view === "calendar" ? <CalendarView actor={actor} companyId={viewer.companyId} month={validMonth(sp.month, today)} today={today} /> : null}
+      {view === "calendar" ? <CalendarView actor={actor} companyId={viewer.companyId} month={validMonth(sp.month, today)} today={today} dept={sp.dept || undefined} onlyAway={sp.away === "1"} /> : null}
       {view === "corrections" ? <CorrectionsView actor={actor} /> : null}
     </div>
   );
@@ -139,17 +140,54 @@ async function SickView({ actor, today }: { actor: Actor; today: string }) {
   );
 }
 
-async function CalendarView({ actor, companyId, month, today }: { actor: Actor; companyId: string; month: string; today: string }) {
+async function CalendarView({ actor, companyId, month, today, dept, onlyAway }: { actor: Actor; companyId: string; month: string; today: string; dept?: string; onlyAway: boolean }) {
   const { from, to } = monthBounds(month);
-  const [rows, employees] = await Promise.all([absences(actor, "all", from, to), listEmployees(companyId, { status: "active" })]);
-  const people = employees.map((e) => ({ id: e.personId, name: e.name }));
+  const [rows, employees, { holidays }] = await Promise.all([absences(actor, "all", from, to), listEmployees(companyId, { status: "active" }), listCompanyHolidays(companyId, Number(month.slice(0, 4)))]);
+  // a person with several contracts is shown under the first one's department
+  const staff = employees.map((e) => ({ personId: e.personId, name: e.name, departmentId: e.contracts[0]?.departmentId ?? null, departmentName: e.contracts[0]?.departmentName ?? null }));
+  const departments = [...new Map(staff.filter((e) => e.departmentId).map((e) => [e.departmentId!, e.departmentName ?? "—"])).entries()].sort((a, b) => a[1].localeCompare(b[1], "ro"));
+  const away = new Set(rows.map((r) => r.personId));
+  const people = [
+    ...new Map(
+      staff
+        .filter((e) => (!dept ? true : dept === "none" ? !e.departmentId : e.departmentId === dept))
+        .filter((e) => !onlyAway || away.has(e.personId))
+        .map((e) => [e.personId, { id: e.personId, name: e.name, note: e.departmentName ?? undefined }]),
+    ).values(),
+  ];
+  const href = `/app/leave?view=calendar${dept ? `&dept=${dept}` : ""}${onlyAway ? "&away=1" : ""}`;
   return (
     <AbsenceCalendar
       people={people}
-      rows={rows.map((r) => ({ personId: r.personId, name: `${r.lastName} ${r.firstName}`, startDate: r.startDate, endDate: r.endDate, status: r.status, typeName: r.typeName }))}
+      rows={rows.map((r) => ({ personId: r.personId, name: `${r.lastName} ${r.firstName}`, startDate: r.startDate, endDate: r.endDate, status: r.status, typeName: r.typeName, typeCode: r.typeCode }))}
       month={month}
       today={today}
-      baseHref="/app/leave?view=calendar"
+      baseHref={href}
+      holidays={holidays}
+      toolbar={
+        <form action="/app/leave" className="ml-auto flex flex-wrap items-center gap-2">
+          <input type="hidden" name="view" value="calendar" />
+          <input type="hidden" name="month" value={month} />
+          <label htmlFor="cal-dept" className="sr-only">
+            Departament
+          </label>
+          <NativeSelect id="cal-dept" name="dept" defaultValue={dept ?? ""} className="h-8 w-auto text-sm">
+            <option value="">Toate departamentele</option>
+            {departments.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+            <option value="none">(fără departament)</option>
+          </NativeSelect>
+          <label className="flex items-center gap-1.5 text-sm">
+            <input type="checkbox" name="away" value="1" defaultChecked={onlyAway} className="size-4" /> Doar cei cu absențe
+          </label>
+          <Button type="submit" size="sm" variant="outline">
+            Aplică
+          </Button>
+        </form>
+      }
     />
   );
 }

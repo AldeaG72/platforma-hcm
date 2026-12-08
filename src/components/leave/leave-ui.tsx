@@ -173,6 +173,7 @@ export function TabNav({ tabs, current, label }: { tabs: { href: string; label: 
   );
 }
 
+const WEEKDAY_LETTER = ["D", "L", "M", "M", "J", "V", "S"];
 const MONTHS = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"];
 export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 export function monthBounds(ym: string) {
@@ -187,13 +188,56 @@ export function shiftMonth(ym: string, delta: number) {
 }
 export const validMonth = (v: string | undefined, today: string) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : today.slice(0, 7));
 
-export type CalendarRow = { personId: string; name: string; startDate: string; endDate: string; status: Status; typeName: string };
+export type CalendarRow = { personId: string; name: string; startDate: string; endDate: string; status: Status; typeName: string; typeCode?: string };
+export type CalendarPerson = { id: string; name: string; note?: string };
 
-/** Month grid: one line per person, a coloured cell for each day away (pending = hatched). */
-export function AbsenceCalendar({ people, rows, month, today, baseHref }: { people: { id: string; name: string }[]; rows: CalendarRow[]; month: string; today: string; baseHref: string }) {
+/** Cell colour per timesheet code: annual leave, medical, unpaid, the rest (events, studies). */
+const CODE_TONE: Record<string, string> = {
+  CO: "bg-primary text-primary-foreground",
+  CM: "bg-info text-white dark:text-background",
+  CFP: "bg-muted-foreground/70 text-background",
+  CS: "bg-muted-foreground/70 text-background",
+};
+const toneOf = (code: string | undefined) => CODE_TONE[code ?? ""] ?? "bg-success text-white dark:text-background";
+const LEGEND: [string, string][] = [
+  ["CO", "odihnă"],
+  ["CM", "medical"],
+  ["CFP", "fără plată"],
+  ["EF", "evenimente și altele"],
+];
+
+/**
+ * Month grid: one line per person, a coloured cell with the code for each day
+ * away (pending requests are hatched); legal holidays are marked; the last line
+ * counts the people away each day.
+ */
+export function AbsenceCalendar({
+  people,
+  rows,
+  month,
+  today,
+  baseHref,
+  holidays = [],
+  toolbar,
+}: {
+  people: CalendarPerson[];
+  rows: CalendarRow[];
+  month: string;
+  today: string;
+  baseHref: string;
+  holidays?: { date: string; name: string }[];
+  toolbar?: React.ReactNode;
+}) {
   const { from, days } = monthBounds(month);
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   const sep = baseHref.includes("?") ? "&" : "?";
+  const holiday = new Map(holidays.map((h) => [h.date, h.name]));
+  const off = (d: string) => weekday(d) === 0 || weekday(d) === 6 || holiday.has(d);
+  const ids = new Set(people.map((p) => p.id));
+  const shown = rows.filter((r) => ids.has(r.personId));
+  const awayOn = (d: string) => new Set(shown.filter((r) => r.startDate <= d && r.endDate >= d).map((r) => r.personId)).size;
+  const counts = dates.map(awayOn);
+  const peak = Math.max(0, ...counts);
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -204,49 +248,70 @@ export function AbsenceCalendar({ people, rows, month, today, baseHref }: { peop
         <Link href={`${baseHref}${sep}month=${shiftMonth(month, 1)}`} className="rounded-md border px-2 py-1 text-sm hover:bg-muted" aria-label="Luna următoare">
           ›
         </Link>
-        <span className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block size-3 rounded-sm bg-primary/70" /> aprobat
+        {toolbar}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {LEGEND.map(([code, label]) => (
+          <span key={code} className="inline-flex items-center gap-1.5">
+            <span className={cn("inline-flex h-4 min-w-6 items-center justify-center rounded-sm px-0.5 text-[9px] font-semibold", toneOf(code))}>{code}</span> {label}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block size-3 rounded-sm bg-warning/60" /> în așteptare
-          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block size-4 rounded-sm bg-warning/50 bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgb(0_0_0/0.12)_3px_5px)]" /> în așteptare
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block size-4 rounded-sm bg-muted" /> weekend sau sărbătoare
         </span>
       </div>
       {people.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nu există persoane de afișat.</p>
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Nu există persoane de afișat.</p>
       ) : (
-        <div className="relative w-full overflow-x-auto rounded-md border">
+        <div className="relative w-full overflow-x-auto rounded-lg border">
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-40 bg-background p-2 text-left font-medium">Persoana</th>
-                {dates.map((d) => {
-                  const wd = weekday(d);
-                  return (
-                    <th key={d} className={cn("w-7 min-w-7 p-1 text-center font-normal", (wd === 0 || wd === 6) && "bg-muted text-muted-foreground", d === today && "text-primary font-semibold")}>
-                      {Number(d.slice(8))}
-                    </th>
-                  );
-                })}
+                <th className="sticky left-0 z-10 min-w-44 border-b bg-card p-2 text-left font-medium">Persoana</th>
+                {dates.map((d) => (
+                  <th
+                    key={d}
+                    title={holiday.get(d)}
+                    className={cn("w-7 min-w-7 border-b p-1 text-center font-normal", off(d) && "bg-muted text-muted-foreground", holiday.has(d) && "text-destructive", d === today && "font-semibold text-primary")}
+                  >
+                    <span className="block text-[9px] uppercase leading-none opacity-70">{WEEKDAY_LETTER[weekday(d)]}</span>
+                    {Number(d.slice(8))}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {people.map((p) => {
-                const mine = rows.filter((r) => r.personId === p.id);
+                const mine = shown.filter((r) => r.personId === p.id);
                 return (
                   <tr key={p.id} className="border-t">
-                    <td className="sticky left-0 z-10 bg-background p-2 font-medium">{p.name}</td>
+                    <td className="sticky left-0 z-10 bg-card p-2">
+                      <span className="font-medium">{p.name}</span>
+                      {p.note ? <span className="block text-[11px] text-muted-foreground">{p.note}</span> : null}
+                    </td>
                     {dates.map((d) => {
                       const hit = mine.find((r) => r.startDate <= d && r.endDate >= d);
-                      const wd = weekday(d);
+                      const pending = hit && hit.status !== "approved";
                       return (
                         <td
                           key={d}
-                          title={hit ? `${hit.typeName}: ${period(hit.startDate, hit.endDate)} (${LEAVE_STATUS_LABELS[hit.status]})` : undefined}
-                          className={cn("h-7 border-l p-0", (wd === 0 || wd === 6) && "bg-muted", hit && (hit.status === "approved" ? "bg-primary/70" : "bg-warning/60"))}
+                          title={hit ? `${hit.typeName}: ${period(hit.startDate, hit.endDate)} (${LEAVE_STATUS_LABELS[hit.status]})` : holiday.get(d)}
+                          className={cn(
+                            "h-8 border-l p-0 text-center text-[9px] font-semibold",
+                            off(d) && "bg-muted",
+                            hit && !pending && toneOf(hit.typeCode),
+                            pending && "bg-warning/50 bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgb(0_0_0/0.12)_3px_5px)] text-foreground",
+                          )}
                         >
-                          {hit && d === hit.startDate ? <span className="sr-only">{`${hit.typeName} ${period(hit.startDate, hit.endDate)}`}</span> : null}
+                          {hit ? (
+                            <>
+                              <span aria-hidden="true">{off(d) ? "" : (hit.typeCode ?? "")}</span>
+                              {d === hit.startDate || d === from ? <span className="sr-only">{`${hit.typeName} ${period(hit.startDate, hit.endDate)}`}</span> : null}
+                            </>
+                          ) : null}
                         </td>
                       );
                     })}
@@ -254,6 +319,18 @@ export function AbsenceCalendar({ people, rows, month, today, baseHref }: { peop
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="border-t-2">
+                <th scope="row" className="sticky left-0 z-10 bg-card p-2 text-left font-medium">
+                  Absenți
+                </th>
+                {counts.map((n, i) => (
+                  <td key={dates[i]} className={cn("border-l p-1 text-center tabular-nums", off(dates[i]) && "bg-muted", n === 0 ? "text-muted-foreground/50" : "font-semibold", n > 0 && n === peak && "text-warning-text")}>
+                    {n}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}
