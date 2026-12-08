@@ -6,6 +6,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { leaveActorOf, requireCompanyRole } from "@/lib/viewer";
 import { personBalances, personRequests } from "@/server/leave";
+import { myAckDocuments } from "@/server/acknowledgements";
+import { Alert } from "@/components/ui/alert";
 import { todayIso } from "@/server/personnel";
 
 export const metadata = { title: "Acasă" };
@@ -15,7 +17,8 @@ export default async function MeHome() {
   const actor = await leaveActorOf(viewer);
   const today = todayIso();
   const year = Number(today.slice(0, 4));
-  const [balances, requests] = await Promise.all([personBalances(viewer.companyId, viewer.personId!, year, today), personRequests(actor, viewer.personId!)]);
+  const [balances, requests, acks] = await Promise.all([personBalances(viewer.companyId, viewer.personId!, year, today), personRequests(actor, viewer.personId!), myAckDocuments(actor)]);
+  const toRead = acks.filter((a) => a.status !== "confirmed");
   const waiting = requests.filter((r) => r.status === "pending_manager" || r.status === "pending_hr" || r.cancelStatus);
   const upcoming = requests.filter((r) => r.status === "approved" && r.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const current = balances.filter((b) => b.contract.status !== "terminated");
@@ -30,6 +33,14 @@ export default async function MeHome() {
           </Link>
         }
       />
+      {toRead.length ? (
+        <Alert variant="warning" className="mb-4">
+          Aveți {toRead.length === 1 ? "un document" : `${toRead.length} documente`} de luat la cunoștință: {toRead.map((a) => a.title).join(", ")}.{" "}
+          <Link href="/app/me/documents" className="font-medium underline">
+            Citește
+          </Link>
+        </Alert>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {current.map((b) => (
           <AnnualBalanceCard key={b.contract.id} b={b.annual} title={current.length > 1 ? `Concediu de odihnă ${year} · marca ${b.contract.employeeNo}` : undefined} />
