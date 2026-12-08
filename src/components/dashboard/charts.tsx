@@ -3,9 +3,10 @@
 // a native tooltip on every mark and a table view for screen readers / exact values.
 import type { SeriesPoint } from "@/lib/dashboard";
 
-export const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
-const GRID = "#e5e7eb";
-const AXIS_TEXT = "#6b7280";
+// Theme-aware: the colours come from the design tokens, so charts follow light and dark mode.
+export const SERIES = ["var(--chart-1)", "var(--chart-3)", "var(--chart-2)", "var(--chart-4)", "var(--chart-5)", "oklch(0.62 0.08 300)", "oklch(0.6 0.05 60)", "oklch(0.7 0.06 220)"];
+const GRID = "var(--border)";
+const AXIS_TEXT = "var(--muted-foreground)";
 
 const fmt = (n: number) => n.toLocaleString("ro-RO");
 
@@ -126,7 +127,7 @@ export function LineChart({ data, names, title }: { data: SeriesPoint[]; names: 
             <polyline points={vals.map((v, i) => pt(i, v).join(",")).join(" ")} fill="none" stroke={SERIES[j]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
             {vals.map((v, i) => {
               const [x, y] = pt(i, v);
-              return <circle key={i} cx={x} cy={y} r="4" fill={SERIES[j]} stroke="#fff" strokeWidth="2" />;
+              return <circle key={i} cx={x} cy={y} r="4" fill={SERIES[j]} stroke="var(--card)" strokeWidth="2" />;
             })}
           </g>
         ))}
@@ -159,7 +160,7 @@ export function PieChart({ data, title, unit }: { data: SeriesPoint[]; title: st
       <svg viewBox="0 0 160 160" className="size-36 shrink-0" role="img" aria-label={title}>
         {arcs.map(({ d, i, frac, path }) =>
           frac > 0 ? (
-            <path key={i} d={path} fill={SERIES[i % SERIES.length]} stroke="#fff" strokeWidth="2">
+            <path key={i} d={path} fill={SERIES[i % SERIES.length]} stroke="var(--card)" strokeWidth="2">
               <title>{`${d.label}: ${fmt(d.value)} ${unit} (${Math.round(frac * 100)}%)`}</title>
             </path>
           ) : null,

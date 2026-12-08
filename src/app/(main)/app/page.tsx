@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { WidgetCard } from "@/components/dashboard/widget-card";
@@ -35,18 +36,37 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
   const period: DashboardPeriod = sp.period === "month" || sp.period === "year" || sp.period === "last12" ? sp.period : saved.period;
   const layout = { ...saved, period };
   const widgets = await dashboardData(actor, layout);
+  // Numbers on top (one row of indicators), charts below.
+  const stats = widgets.filter((w) => w.data.kpi);
+  const details = widgets.filter((w) => w.data.list);
+  const charts = widgets.filter((w) => w.data.series);
   const setupDone = [structure.workPoints, structure.departments, structure.teams, structure.costCenters].every((list) => list.some((x) => x.isActive));
-  const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-xs", on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted");
-
   return (
     <>
       <PageHeader
         title="Panou HR"
         description={active.companyName}
         actions={
-          <Link href="/app/dashboard/customize" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Personalizează panoul
-          </Link>
+          <>
+            <nav className="inline-flex h-9 max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-lg border bg-card p-0.5 shadow-xs" aria-label="Perioada">
+              {(Object.keys(PERIOD_LABELS) as DashboardPeriod[]).map((p) => (
+                <Link
+                  key={p}
+                  href={`/app?period=${p}`}
+                  aria-current={p === period ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+                    p === period && "bg-primary/10 text-primary hover:text-primary",
+                  )}
+                >
+                  {PERIOD_LABELS[p]}
+                </Link>
+              ))}
+            </nav>
+            <Link href="/app/dashboard/customize" className={buttonVariants({ variant: "outline" })}>
+              <SlidersHorizontal aria-hidden="true" /> Personalizează
+            </Link>
+          </>
         }
       />
       {!setupDone ? (
@@ -57,18 +77,29 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
           </Link>
         </Alert>
       ) : null}
-      <nav className="mb-4 flex flex-wrap gap-2" aria-label="Perioada">
-        {(Object.keys(PERIOD_LABELS) as DashboardPeriod[]).map((p) => (
-          <Link key={p} href={`/app?period=${p}`} className={chip(p === period)} aria-current={p === period ? "page" : undefined}>
-            {PERIOD_LABELS[p]}
-          </Link>
-        ))}
-      </nav>
       {widgets.length ? (
-        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {widgets.map((w) => (
-            <WidgetCard key={w.widget.key} def={w.def} chart={w.widget.chart} data={w.data} period={period} />
-          ))}
+        <div className="grid gap-6">
+          {stats.length ? (
+            <section aria-label="Indicatori" className={cn("grid grid-cols-2 items-stretch gap-3 sm:gap-4", stats.length % 3 === 0 ? "lg:grid-cols-3" : "xl:grid-cols-4")}>
+              {stats.map((w) => (
+                <WidgetCard key={w.widget.key} mode="stat" def={w.def} data={w.data} period={period} />
+              ))}
+            </section>
+          ) : null}
+          {details.length ? (
+            <section aria-label="De urmărit" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {details.map((w) => (
+                <WidgetCard key={w.widget.key} mode="detail" testId={!w.data.kpi} def={w.def} data={w.data} period={period} />
+              ))}
+            </section>
+          ) : null}
+          {charts.length ? (
+            <section aria-label="Grafice" className="grid items-start gap-4 lg:grid-cols-2">
+              {charts.map((w) => (
+                <WidgetCard key={w.widget.key} mode="chart" def={w.def} chart={w.widget.chart} data={w.data} period={period} />
+              ))}
+            </section>
+          ) : null}
         </div>
       ) : (
         <Alert>
