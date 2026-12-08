@@ -56,6 +56,7 @@ Deschideți http://localhost:3000.
 | `alina.dobre@alfa.test` | Angajat și manager (Echipa mea) la Alfa |
 | `ioana.neagu@alfa.test` | Angajat la Alfa (cereri de concediu în toate stările) |
 | `cosmin.barbu@alfa.test` | Angajat la Alfa, cu sold CO negativ |
+| `contabil@gamma.test` | Furnizor payroll „Gamma Payroll SRL” (clienți: Alfa și Beta); 2FA la prima intrare |
 
 Parola pentru toate conturile: **`Parola-Test-2026`**
 

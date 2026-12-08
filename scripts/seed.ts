@@ -3,6 +3,7 @@
 // Stage 2: employees, contracts with history, dependents, one document.
 // Stage 4: employee and manager accounts, leave requests and balances.
 // Stage 5: shift cycle, variable types and monthly variables (timesheets are generated on open).
+// Stage 6: payroll provider with a user and two clients, document requests.
 //
 // Usage: npm run db:seed   (wipes and re-creates the DEVELOPMENT database content)
 import { hashPassword } from "better-auth/crypto";
@@ -13,6 +14,7 @@ import { Pool } from "pg";
 import * as s from "../src/db/schema";
 import { withCuiControlDigit } from "../src/lib/validation/cui";
 import { LEAVE_ACCOUNTS, seedLeave } from "./seed-leave";
+import { PROVIDER_ACCOUNT, seedPayroll } from "./seed-payroll";
 import { seedPersonnel } from "./seed-personnel";
 import { seedTimesheet } from "./seed-timesheet";
 
@@ -97,8 +99,10 @@ async function main() {
     },
   ];
 
+  const created: { id: string; hr: string; alfa: boolean }[] = [];
   for (const c of companies) {
     const [company] = await db.insert(s.company).values(c.data).returning();
+    created.push({ id: company.id, hr: c.hr[0][0], alfa: c.hr[0][1].endsWith("alfa.test") });
     for (const [name, email] of c.hr) {
       const id = await mkUser(name, email);
       await db.insert(s.companyUserRole).values({ companyId: company.id, userId: id, role: "hr" });
@@ -132,12 +136,17 @@ async function main() {
     });
   }
 
+  const alfa = created.find((c) => c.alfa)!;
+  const pay = await seedPayroll(db, { companyIds: created.map((c) => c.id), alfaId: alfa.id, hrName: alfa.hr, mkUser });
+  console.log(`  ${PROVIDER_ACCOUNT.provider}: furnizor payroll pentru ${created.length} firme; ${pay.requests} solicitări de documente`);
+
   await pool.end();
   console.log("Seed complete (fictitious data).");
   console.log(`  Platform admin : admin@hcm.test`);
   console.log(`  HR Alfa        : hr@alfa.test, radu.hr@alfa.test`);
   console.log(`  HR Beta        : hr@beta.test`);
   for (const a of LEAVE_ACCOUNTS) console.log(`  ${a.name.padEnd(15)}: ${a.email} (${a.note})`);
+  console.log(`  Furnizor payroll: ${PROVIDER_ACCOUNT.email}`);
   console.log(`  Password (all) : ${DEV_PASSWORD}`);
   console.log("  HR and the administrator set up the second factor (authenticator app) at first sign-in.");
 }

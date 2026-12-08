@@ -9,7 +9,8 @@
 **Etapa 3 — Documente: FINALIZATĂ.**
 **Etapa 4 — Concedii și contul de angajat: FINALIZATĂ.**
 **Etapa 5 — Pontaj și variabile: FINALIZATĂ.**
-Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
+**Etapa 6 — Payroll și solicitări: FINALIZATĂ.**
+Urmează: **Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință.**
 
 ## Sesiuni
 
@@ -81,6 +82,19 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 - Date fictive noi: ciclul turelor la depozit (12 h zi / 12 h noapte / 2 zile libere), tipurile de variabile și 5 variabile în luna curentă (prime, bonus, avans, poprire).
 - Teste: 239 teste unitare/integrare (inclusiv 18 pentru logica pontajului și 16 pentru servicii: generare, ture, scope manager, validare, corecturi, exporturi, variabile, import, decizie, izolare între firme) + 41 teste în browser (7 noi pentru etapa 5). Toate trec.
 
+### 2026-12-08 — Sesiunea 6 (etapa 6)
+- **Furnizor payroll** (Administrare platformă → Furnizori payroll): firmă externă de salarizare cu utilizatorii ei (invitați, cu autentificare în doi pași obligatorie) și firmele client (o firmă are cel mult un furnizor). Utilizatorul furnizorului vede doar „Clienții mei” și, pentru fiecare client, luna de salarizare și solicitările trimise la outsourcing; accesul se verifică pe server la fiecare pagină, acțiune și descărcare. Dacă firma nu mai e client, furnizorul o pierde imediat.
+- **Luna de salarizare** (HR → Luna de salarizare; furnizor → client): începe când HR validează pontajul. Etape: pontaj validat → pachet descărcat de furnizor → stat încărcat → aprobat (sau returnat furnizorului cu mesaj).
+- **Pachetul lunii (ZIP):** pontaj clasic și condică, tichete de masă, variabilele lunii, decizia de primă (dacă a fost generată), modificările lunii (Excel + documentele semnate), concediile medicale (Excel + certificatele).
+- **Statul de plată:** pe modelul platformei (Excel cu rândurile angajaților din lună, salariul de bază din profil și un rând exemplu). La încărcare: erorile de identificare blochează încărcarea (marcă inexistentă, CNP care nu corespunde, lună greșită, rânduri duble); diferențele se arată HR înainte de aprobare (sumele care nu se leagă, salariul de bază diferit de profil, angajați lipsă). Se păstrează versiunile; după aprobare statul e final. Export Excel al statului.
+- **Fluturași și documente pe angajat:** furnizorul sau HR încarcă mai multe PDF-uri sau un ZIP; fiecare fișier se atribuie după marca de la începutul numelui (sau CNP). Cele nepotrivite rămân nepublicate și se pot atribui manual sau șterge. La publicare, angajatul le vede la Documente.
+- **Fișierul pentru bancă** (doar HR, doar din statul aprobat): nume și IBAN din profil, suma = rest de plată; angajații fără IBAN valid sunt listați separat. Deocamdată formatul generic CSV.
+- **Mesaje pe lună** între HR și furnizor.
+- **Solicitări de documente** (angajat → Solicitări; HR → Solicitări): angajatul alege documentul, scopul, perioada, numărul de exemplare și urmărește stadiul. HR are un tablou pe coloane (nouă → la outsourcing → de verificat → de înregistrat și semnat → finalizată) cu vechimea fiecărei cereri. Traseu „doar HR”: HR generează adeverința din model (cu număr din registrul de adeverințe), o semnează și încarcă scanul. Traseu „cu outsourcing”: furnizorul încarcă documentul, HR îl verifică (sau îl returnează), îl înregistrează, îl semnează și încarcă scanul. Angajatul găsește documentul la Documente. Tipurile se configurează în Setări firmă → Solicitări.
+- Panoul HR: starea lunii de salarizare și numărul de solicitări noi / de verificat / de semnat.
+- Date fictive noi: furnizorul „Gamma Payroll SRL” (contabil@gamma.test) pentru Alfa și Beta, trei solicitări în stadii diferite.
+- Teste: 267 teste unitare/integrare (15 pentru logica payroll, 13 pentru servicii: furnizorul vede doar clienții, pachet, stat cu erori/diferențe, returnare și aprobare, fișier bancă, fluturași, ambele trasee de solicitare, izolare inclusiv în baza de date) + teste în browser pentru etapa 6.
+
 ## Decizii luate
 
 | Decizie | Motiv |
@@ -124,6 +138,14 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 | Decizia de primă nu se stochează și nu primește număr din registru (numărul îl scrie HR) | **De confirmat.** |
 | Tipurile implicite de variabile: Primă, Bonus de performanță (în decizia de primă), Alte venituri, Avans, Poprire, Altă reținere | **De confirmat.** |
 | Exportul PDF al pontajului / condicii se face cu LibreOffice pe server | Fără LibreOffice, exportul PDF arată o eroare; Excel merge oricum. |
+| Furnizorul payroll este o organizație la nivel de platformă; o firmă are cel mult un furnizor; utilizatorii furnizorului au 2FA obligatoriu | **De confirmat.** |
+| Luna de salarizare începe la validarea pontajului; statul se poate încărca oricând până la aprobare (și de HR, dacă firma nu are furnizor) | **De confirmat.** |
+| Verificări stat: identificarea blochează încărcarea; sumele (±1 leu), salariul de bază și angajații lipsă sunt doar diferențe arătate HR | Formulele (brut − CAS − CASS − impozit = net; net − rețineri = rest de plată; brut + CAM = cost total) sunt **de confirmat** (ex. tichetele în baza de impozitare). |
+| Modelul de stat vine precompletat cu salariul de bază din profil | Furnizorul îl verifică cu datele lui. **De confirmat.** |
+| Fluturașii se potrivesc după marca de la începutul numelui fișierului (apoi CNP) | **De confirmat** convenția de denumire cu furnizorul real. |
+| Fișierul bancă: doar formatul generic CSV (nume fără diacritice; IBAN; sumă; detalii) | Băncile reale — decizie deschisă (SPEC §14.4); se adaugă câte un format nou. |
+| Solicitări: angajatul poate anula doar cât e „nouă”; furnizorul vede doar solicitările cu outsourcing, după validarea HR | **De confirmat.** |
+| Tipurile implicite de solicitări: adeverință de salariat (doar HR, din model), de venit, pentru medic, stagiu de cotizare, vechime, extras REGES (cu outsourcing) | **De confirmat.** |
 
 ## Model de date adăugat (față de SPEC §5)
 - `user.status` (invitat / activ / blocat / dezactivat), `user.is_platform_admin`.
@@ -135,6 +157,7 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 - Etapa 2: `person.work_email/work_phone` (contact de serviciu, vizibil în organigramă), `person.user_id` (contul de angajat, etapa 4), `work_schedule`, `document_category.is_sensitive` (ascunse managerilor), `contract_change.status` (programată/aplicată) + `addendum_no`, `import_batch` (fișierul verificat, valabil o oră).
 - Etapa 4: `leave_type`, `leave_setting`, `leave_entitlement` (report pe contract și an), `leave_request` (+ certificat medical, eveniment, anulare), `leave_request_event` (istoricul), `correction_request`, `manager_visibility`. RLS + trigger de firmă (`drizzle/0007_leave.sql`, `0008_leave_rls.sql`).
 - Etapa 5: `work_schedule.weekdays/cycle/cycle_start`, `timesheet` (luna, deschis/validat), `timesheet_day` (valori calculate + introduse + plan individual), `timesheet_correction` (istoricul modificărilor, cu motiv după validare), `variable_type`, `monthly_variable_line`. RLS + trigger de firmă (`drizzle/0009_timesheet.sql`, `0010_timesheet_rls.sql`).
+- Etapa 6: `payroll_provider`, `payroll_provider_user`, `payroll_provider_client`, `payroll_month` (stadiul lunii), `payroll_message`, `bonus_decision_record`, `payroll_statement` (versiuni + diferențe), `payroll_statement_line`, `payroll_file` (fluturași / documente, nepublicat / publicat), `document_request_type`, `document_request`, `document_request_event`. RLS (inclusiv acces furnizor doar la clienții lui) + trigger de firmă (`drizzle/0011_payroll.sql`, `0012_payroll_rls.sql`, `0013_payroll_trigger_fix.sql`).
 - Amânate: importul din Excel al programului individual (etapa 5); sporurile pe contract (etapa 3, odată cu modelele de act adițional), editarea listei de categorii de documente, organigrama „la o dată din trecut”, setările de vizibilitate pentru manageri (etapa 4).
 
 ## Observații din citirea specificației
@@ -148,6 +171,7 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 - **Perioada de probă la CIM determinat:** implementat ≤ 3 luni → 5 zile lucrătoare; > 3 și ≤ 6 luni → 15; > 6 luni → 30 (45 conducere). **Presupunere de confirmat:** conducere cu durată ≤ 6 luni → pragurile de la execuție.
 - **Ce modificări cer act adițional** (vezi „Decizii luate”) — de confirmat.
 - **Etapa 3:** lista temeiurilor de suspendare/încetare, numărarea preavizului la demisie, rotunjirea CO cuvenit la încetare, formularea clauzei „Modul de lucru”, numărul din registrul contractelor = numărul contractului (detalii în `docs/TEMPLATE_FIELDS.md`).
+- **Etapa 6:** formulele de verificare a statului, convenția de denumire a fluturașilor cu furnizorul, formatele băncilor folosite, lista documentelor care se pot cere și traseul fiecăruia.
 - **Etapa 5:** regulile marcate „De confirmat” pentru pontaj (precedența codurilor, codurile de suspendare, tichetele, part-time pe ture, ce poate introduce managerul); ciclul real al turelor de la depozit.
 - **Etapa 4:** lista rudelor pentru deces gr. 1 / gr. 2 și pentru căsătoria copilului; regulile marcate „De confirmat” în „Decizii luate” (acumulare, report, CO peste an, zile lucrătoare la ture, termenul originalului CM).
 - **Găzduirea unei versiuni de test online** (ex. Vercel regiunea Frankfurt + Supabase Frankfurt), ca product owner-ul să testeze fără instalare locală.
@@ -168,4 +192,4 @@ Urmează: **Etapa 6 — Luna de salarizare și solicitări.**
 - [ ] Revizie de securitate făcută de un specialist uman
 
 ## Urmează
-Etapa 6 — Luna de salarizare (pachetul lunar către furnizorul de salarizare: pontaj validat, variabile, modificări de personal) și solicitările angajaților.
+Etapa 7 — Rapoarte, alerte, documente de luat la cunoștință (SPEC §15).

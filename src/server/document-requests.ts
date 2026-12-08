@@ -14,7 +14,7 @@ import {
   registerEntry,
 } from "@/db/schema";
 import { recordAudit, type AuditActor } from "@/lib/audit";
-import { nextRequestStatus, REQUEST_STATUS_LABELS, type RequestAction, type RequestActor, type RequestRoute, type RequestStatus } from "@/lib/payroll";
+import { DEFAULT_REQUEST_TYPES, nextRequestStatus, REQUEST_STATUS_LABELS, type RequestAction, type RequestActor, type RequestRoute, type RequestStatus } from "@/lib/payroll";
 import { fullName } from "@/lib/personnel-labels";
 import { isTemplateCode } from "@/lib/template-catalog";
 import { MAX_FILE_BYTES, readPrivateFile, removePrivateFile, sniffType, uploadDocument, writePrivateFile } from "./documents";
@@ -29,14 +29,7 @@ import { ensureDocumentCategories, errorsOf, todayIso, type Result } from "./per
 
 export type RequestActorCtx = { audit: AuditActor; companyId: string; role: RequestActor; personId?: string | null };
 
-export const DEFAULT_REQUEST_TYPES: { key: string; name: string; route: RequestRoute; templateCode?: string; askPeriod?: boolean }[] = [
-  { key: "employee", name: "Adeverință de salariat", route: "hr_only", templateCode: "certificate_employee" },
-  { key: "income", name: "Adeverință de venit", route: "outsourcing", askPeriod: true },
-  { key: "doctor", name: "Adeverință pentru medicul de familie", route: "outsourcing" },
-  { key: "contributions", name: "Adeverință de stagiu de cotizare", route: "outsourcing", askPeriod: true },
-  { key: "seniority", name: "Adeverință de vechime", route: "outsourcing" },
-  { key: "reges", name: "Extras REGES", route: "outsourcing" },
-];
+export { DEFAULT_REQUEST_TYPES };
 
 export async function ensureRequestTypes(tx: Tx, companyId: string) {
   const [any] = await tx.select({ id: documentRequestType.id }).from(documentRequestType).limit(1);

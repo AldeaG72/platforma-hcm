@@ -330,7 +330,13 @@ export async function statementTemplate(actor: PayrollActor, month: string): Pro
   const [y, m] = [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
   const example = ws.addRow(["1900101000000", "EXEMPLU", "Rând exemplu (se ignoră la încărcare)", m, y, ...STATEMENT_COLUMNS.map((c) => STATEMENT_EXAMPLE[c.key])]);
   example.font = { italic: true, color: { argb: "FF888888" } };
-  for (const c of contracts) ws.addRow([c.cnp ?? "", c.employeeNo, c.name, m, y]);
+  // Prefilled: identification and the base salary of the profile (the provider checks it against its own data).
+  const salaryAt = 5 + STATEMENT_COLUMNS.findIndex((c) => c.key === "baseSalary");
+  for (const c of contracts) {
+    const row: (string | number | null)[] = [c.cnp ?? "", c.employeeNo, c.name, m, y];
+    row[salaryAt] = c.baseSalary;
+    ws.addRow(row);
+  }
   ws.columns.forEach((col, i) => (col.width = i === 2 ? 28 : 13));
   ws.views = [{ state: "frozen", xSplit: 3, ySplit: 1 }];
   const help = wb.addWorksheet("Instrucțiuni");

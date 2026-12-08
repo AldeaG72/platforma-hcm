@@ -271,6 +271,16 @@ export const REQUEST_BOARD: RequestStatus[] = ["new", "at_provider", "to_check",
 
 export const ROUTE_LABELS: Record<RequestRoute, string> = { hr_only: "Doar HR", outsourcing: "Cu outsourcing (furnizor payroll)" };
 
+/** Documents employees can ask for in a new company (HR can change them in the settings). */
+export const DEFAULT_REQUEST_TYPES: { key: string; name: string; route: RequestRoute; templateCode?: string; askPeriod?: boolean }[] = [
+  { key: "employee", name: "Adeverință de salariat", route: "hr_only", templateCode: "certificate_employee" },
+  { key: "income", name: "Adeverință de venit", route: "outsourcing", askPeriod: true },
+  { key: "doctor", name: "Adeverință pentru medicul de familie", route: "outsourcing" },
+  { key: "contributions", name: "Adeverință de stagiu de cotizare", route: "outsourcing", askPeriod: true },
+  { key: "seniority", name: "Adeverință de vechime", route: "outsourcing" },
+  { key: "reges", name: "Extras REGES", route: "outsourcing" },
+];
+
 export type RequestAction = "validate" | "reject" | "cancel" | "provider_upload" | "return" | "accept" | "finalize";
 export type RequestActor = "employee" | "hr" | "provider";
 

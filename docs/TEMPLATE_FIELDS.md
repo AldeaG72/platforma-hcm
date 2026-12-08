@@ -128,6 +128,18 @@ Se generează de HR din „Variabilele lunii” („Generează decizia (Word)”
 | `luna_prime`, `an_prime` | Luna (în litere) și anul | Luna aleasă |
 | `nr_decizie`, `data_decizie` | Numărul și data deciziei | Introduse de HR la generare (nu din registru — **de confirmat**) |
 
+## Adeverințe din solicitări (`Adeverinta_salariat.docx`, `Adeverinta_vechime.docx`, `Adeverinta_stagiu_cotizare.docx`)
+Se generează din pagina solicitării (traseul „doar HR”), pentru contractul ales de angajat. Pe lângă câmpurile comune:
+
+| Câmp | Sursa |
+|---|---|
+| `{{scop_adeverinta}}` | scopul scris de angajat în solicitare |
+| `{{data_emitere}}` | data generării |
+| `{{nr_inregistrare}}`, `{{data_inregistrare}}` | numărul și data din registrul de adeverințe (alocate la generare) |
+| `{{#daca_detalii}}…{{/daca_detalii}}` | secțiune opțională cu detalii; implicit ascunsă (**de confirmat** ce detalii se cer) |
+
+Scanul semnat devine copia semnată a documentului și apare la angajat în „Documente”.
+
 ## Calcule folosite în documente
 
 | Calcul | Regula | Stare |
