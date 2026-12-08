@@ -9,7 +9,11 @@ const globalForDb = globalThis as unknown as { hcmPool?: Pool; hcmDb?: Database 
 function create(): Database {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const pool = new Pool({ connectionString: url, max: 10 });
+  // Hosted databases (DATABASE_SSL=require): encrypted connection. The pooler's
+  // certificate is not in Node's default trust store, so it is not verified here
+  // (test deployment; to verify, add the provider's CA certificate).
+  const ssl = process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : undefined;
+  const pool = new Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL_MAX || 10), ssl });
   globalForDb.hcmPool = pool;
   return drizzle(pool, { schema });
 }

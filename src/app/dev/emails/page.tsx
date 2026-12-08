@@ -3,13 +3,15 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { db } from "@/db/client";
 import { devEmail } from "@/db/schema";
-import { devMailboxEnabled } from "@/lib/email";
+import { devMailboxEnabled, testMailbox } from "@/lib/email";
+import { requirePlatformAdmin } from "@/lib/viewer";
 
 // Development mailbox: shows invitation / password-reset emails that would have
 // been sent. Disabled when SMTP is configured or in production.
 export default async function DevEmailsPage() {
   await connection();
   if (!devMailboxEnabled()) notFound();
+  if (testMailbox()) await requirePlatformAdmin();
   const emails = await db.select().from(devEmail).orderBy(desc(devEmail.createdAt)).limit(30);
   return (
     <main className="mx-auto max-w-3xl p-6">

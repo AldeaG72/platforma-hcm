@@ -1,5 +1,6 @@
 "use server";
 
+import { testMailbox } from "@/lib/email";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fromZodError, formValues, type FormState } from "@/lib/form";
@@ -17,7 +18,7 @@ import { resendInvitation, setUserBlocked } from "@/server/users";
 import { auditActor, requirePlatformAdmin } from "@/lib/viewer";
 
 const devLink = (url: string | null) =>
-  url && process.env.NODE_ENV !== "production" ? ` (dezvoltare: emailul se vede în /dev/emails)` : "";
+  url && (process.env.NODE_ENV !== "production" || testMailbox()) ? ` (dezvoltare: emailul se vede în /dev/emails)` : "";
 
 export async function createCompanyAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const viewer = await requirePlatformAdmin();

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "buildCommand": "npx tsx scripts/deploy-db.ts && next build",
+  "regions": ["fra1"]
+}

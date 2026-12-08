@@ -6,13 +6,19 @@ import { devEmail } from "@/db/schema";
 /**
  * The development mailbox (/dev/emails) replaces real sending when no SMTP server
  * is configured – in development, or in the end-to-end tests that run the
- * production build on localhost. Never on a real deployment.
+ * production build on localhost, or on an online TEST deployment with fictitious
+ * data (TEST_MAILBOX=1; there only the platform administrator can open it).
+ * Never on a deployment with real data.
  */
 export function devMailboxEnabled(): boolean {
   if (process.env.SMTP_URL) return false;
   if (process.env.NODE_ENV !== "production") return true;
+  if (testMailbox()) return true;
   return process.env.E2E_DEV_MAILBOX === "1" && /^http:\/\/localhost[:/]/.test(process.env.BETTER_AUTH_URL ?? "");
 }
+
+/** Online test deployment: the mailbox exists, but only for the platform administrator. */
+export const testMailbox = () => process.env.TEST_MAILBOX === "1" && !process.env.SMTP_URL;
 
 export type EmailMessage = { to: string; subject: string; html: string; text: string };
 

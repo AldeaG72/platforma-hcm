@@ -24,10 +24,11 @@ config({ path: ".env.local", quiet: true });
 export const DEV_PASSWORD = "Parola-Test-2026";
 
 async function main() {
-  if (process.env.NODE_ENV === "production") throw new Error("The seed must never run in production.");
+  // Never on a real deployment; an online TEST deployment with fictitious data opts in explicitly.
+  if (process.env.NODE_ENV === "production" && process.env.TEST_SEED !== "1") throw new Error("The seed must never run in production.");
   const url = process.env.DATABASE_OWNER_URL;
   if (!url) throw new Error("DATABASE_OWNER_URL missing");
-  const pool = new Pool({ connectionString: url });
+  const pool = new Pool({ connectionString: url, ssl: process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : undefined });
   const db = drizzle(pool, { schema: s });
 
   // Wipe (owner connection; the audit log trigger is suspended only for this).
