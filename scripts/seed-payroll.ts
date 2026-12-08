@@ -36,8 +36,8 @@ export async function seedPayroll(db: Db, opts: { companyIds: string[]; alfaId: 
 
   const rows: { w: typeof ioana; key: string; status: "new" | "at_provider" | "rejected"; purpose: string; age: number; events: [string, string | null, string, string | null, string][] }[] = [
     { w: ioana, key: "employee", status: "new", purpose: "Pentru bancă (credit)", age: 1, events: [] },
-    { w: cosmin, key: "income", status: "at_provider", purpose: "Pentru grădiniță", age: 4, events: [["validate", "new", "at_provider", null, "hr"]] },
-    { w: ioana, key: "reges", status: "rejected", purpose: "Dosar personal", age: 9, events: [["reject", "new", "rejected", "Extrasul REGES îl puteți descărca singură din portalul ITM (exemplu fictiv).", "hr"]] },
+    { w: cosmin, key: "income", status: "at_provider", purpose: "Pentru grădiniță", age: 4, events: [["validate", "new", "at_provider", null, "HR"]] },
+    { w: ioana, key: "reges", status: "rejected", purpose: "Dosar personal", age: 9, events: [["reject", "new", "rejected", "Extrasul REGES îl puteți descărca singură din portalul ITM (exemplu fictiv).", "HR"]] },
   ];
   for (const r of rows) {
     const name = `${r.w.p.lastName} ${r.w.p.firstName}`;
@@ -45,7 +45,7 @@ export async function seedPayroll(db: Db, opts: { companyIds: string[]; alfaId: 
       .insert(s.documentRequest)
       .values({ companyId, personId: r.w.p.id, contractId: r.w.c.id, typeId: type(r.key).id, purpose: r.purpose, status: r.status, createdByName: name, createdAt: days(r.age), updatedAt: days(r.age - 1 < 0 ? 0 : r.age - 1) })
       .returning();
-    await db.insert(s.documentRequestEvent).values({ companyId, requestId: req.id, action: "create", toStatus: "new", byName: name, byRole: "employee", createdAt: days(r.age) });
+    await db.insert(s.documentRequestEvent).values({ companyId, requestId: req.id, action: "created", toStatus: "new", byName: name, byRole: "Angajat", createdAt: days(r.age) });
     for (const [action, from, to, message, role] of r.events)
       await db.insert(s.documentRequestEvent).values({ companyId, requestId: req.id, action, fromStatus: from, toStatus: to, message, byName: opts.hrName, byRole: role, createdAt: days(r.age - 1) });
   }

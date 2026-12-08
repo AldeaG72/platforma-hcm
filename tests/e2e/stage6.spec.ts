@@ -72,9 +72,11 @@ async function fillStatement(template: Buffer, wrongNet: boolean): Promise<Buffe
     set("CAS", cas);
     set("CASS", cass);
     set("Impozit", tax);
-    set("Salariu net", wrongNet && first ? net + 100 : net);
+    // A wrong net that the rest de plată follows: only the first sum check fails.
+    const shownNet = wrongNet && first ? net + 100 : net;
+    set("Salariu net", shownNet);
     set("Rețineri", 0);
-    set("Rest de plată", net);
+    set("Rest de plată", shownNet);
     set("CAM", cam);
     set("Cost total", Math.round((gross + cam) * 100) / 100);
     first = false;
@@ -126,7 +128,7 @@ test("the provider uploads a statement with a sum error; HR sees the difference 
   await expect(hr.getByText(/Brut − CAS − CASS − impozit/)).toBeVisible();
   await hr.getByLabel("Ce trebuie corectat *").fill("Salariul net al primului rând nu se leagă (test).");
   await hr.getByRole("button", { name: "Returnează furnizorului" }).click();
-  await expect(hr.getByText("Statul returnat furnizorului").first()).toBeVisible();
+  await expect(hr.getByText("3. Stat returnat furnizorului").first()).toBeVisible();
   await ctx.close();
 
   await page.reload();
@@ -197,6 +199,11 @@ test("outsourcing route: employee asks, HR validates, the provider prepares, HR 
   await page.goto("/app/me/document-requests");
   await page.getByLabel(/^Documentul/).selectOption({ label: "Adeverință de venit" });
   await page.getByLabel("Scopul (unde vă trebuie)").fill("Pentru bancă (test)");
+  // An income certificate needs the period.
+  await page.getByRole("button", { name: "Trimite solicitarea" }).click();
+  await expect(page.getByText("Alegeți perioada.")).toBeVisible();
+  await page.getByLabel("Perioada: de la").fill(`${MONTH}-01`);
+  await page.getByLabel("până la").fill(`${MONTH}-28`);
   await page.getByRole("button", { name: "Trimite solicitarea" }).click();
   await expect(page.getByText("Solicitarea a fost trimisă la HR.")).toBeVisible();
   const [{ id }] = await query<{ id: string }>("select r.id from document_request r join document_request_type t on t.id = r.type_id where r.purpose = 'Pentru bancă (test)'");
@@ -218,7 +225,7 @@ test("outsourcing route: employee asks, HR validates, the provider prepares, HR 
   await prov.goto(`/provider/${alfaId}/requests/${id}`);
   await prov.getByLabel("Fișier (PDF, DOCX)").setInputFiles({ name: "adeverinta-venit.pdf", mimeType: "application/pdf", buffer: PDF("adeverinta venit") });
   await prov.getByRole("button", { name: "Trimite la HR" }).click();
-  await expect(prov.getByText("adeverinta-venit.pdf")).toBeVisible();
+  await expect(prov.getByRole("link", { name: "adeverinta-venit.pdf" })).toBeVisible();
   await pCtx.close();
 
   await hr.reload();

@@ -7,5 +7,6 @@ export default async function Home() {
   if (viewer.needsSecondFactor) redirect("/account/security?setup=required");
   if (viewer.activeCompany) redirect("/app");
   if (viewer.user.isPlatformAdmin) redirect("/admin/companies");
+  if (viewer.provider) redirect("/provider");
   redirect("/account");
 }
